@@ -1,0 +1,202 @@
+import { DEFAULT_PORTFOLIO_DATA, PortfolioData } from '../types/portfolio';
+
+export const STORAGE_KEY = 'portfolio_builder_v4';
+const IDB_NAME = 'PortfolioVisualBuilderDB';
+const IDB_VERSION = 2;
+const IDB_STORE = 'portfolioState';
+const IDB_HANDLES = 'fsHandles';
+
+export interface DirectoryHandleLike {
+  name: string;
+  queryPermission(desc: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
+  requestPermission(desc: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
+  getFileHandle(name: string, opts?: { create?: boolean }): Promise<FileHandleLike>;
+  getDirectoryHandle(name: string, opts?: { create?: boolean }): Promise<DirectoryHandleLike>;
+}
+
+export interface FileHandleLike {
+  createWritable(): Promise<{
+    write(data: string | Uint8Array): Promise<void>;
+    close(): Promise<void>;
+  }>;
+}
+
+export function canUseFileSystemAccess(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hasApi = Boolean(
+    window.isSecureContext &&
+      'showDirectoryPicker' in window &&
+      typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
+  );
+  if (!hasApi) return false;
+  // In cross-origin iframes showDirectoryPicker throws SecurityError
+  try {
+    return window.self === window.top;
+  } catch {
+    return false;
+  }
+}
+
+export function openPortfolioDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      reject(new Error('IndexedDB non supportato'));
+      return;
+    }
+    const request = window.indexedDB.open(IDB_NAME, IDB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) {
+        db.createObjectStore(IDB_STORE);
+      }
+      if (!db.objectStoreNames.contains(IDB_HANDLES)) {
+        db.createObjectStore(IDB_HANDLES);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefined): PortfolioData {
+  const base: PortfolioData = JSON.parse(JSON.stringify(DEFAULT_PORTFOLIO_DATA));
+  if (!raw || typeof raw !== 'object') return base;
+
+  const merged: PortfolioData = {
+    ...base,
+    ...raw,
+    theme: { ...base.theme, ...(raw.theme || {}) },
+    home: { ...base.home, ...(raw.home || {}) },
+    bio: {
+      ...base.bio,
+      ...(raw.bio || {}),
+      paragraphs: Array.isArray(raw.bio?.paragraphs) ? raw.bio.paragraphs : base.bio.paragraphs,
+      contacts: Array.isArray(raw.bio?.contacts) ? raw.bio.contacts : base.bio.contacts,
+      cvSections: Array.isArray(raw.bio?.cvSections) ? raw.bio.cvSections : base.bio.cvSections,
+      showPortrait: raw.bio?.showPortrait !== undefined ? raw.bio.showPortrait : true,
+    },
+    customPages: Array.isArray(raw.customPages)
+      ? raw.customPages.map((pg) => ({
+          ...pg,
+          status: pg.status === 'draft' ? 'draft' : 'published',
+          blocks: Array.isArray(pg.blocks) ? pg.blocks : [],
+        }))
+      : [],
+    projects: Array.isArray(raw.projects)
+      ? raw.projects.map((p) => ({
+          ...p,
+          status: p.status === 'draft' ? 'draft' : 'published',
+          tags: Array.isArray(p.tags) ? p.tags : [],
+          blocks: Array.isArray(p.blocks) ? p.blocks : [],
+        }))
+      : [],
+    menu: [],
+  };
+
+  if (Array.isArray(raw.menu) && raw.menu.length > 0) {
+    merged.menu = raw.menu;
+  } else {
+    merged.menu = [
+      { id: 'm-home', label: 'Home', type: 'home', target: '', visible: true, newTab: false },
+      { id: 'm-info', label: 'Chi sono', type: 'info', target: '', visible: true, newTab: false },
+      ...merged.customPages.map((pg) => ({
+        id: `m-${pg.id}`,
+        label: pg.title,
+        type: 'page' as const,
+        target: pg.id,
+        visible: true,
+        newTab: false,
+      })),
+      { id: 'm-next', label: 'next →', type: 'next', target: '', visible: true, newTab: false },
+    ];
+  }
+
+  return merged;
+}
+
+export async function loadSavedPortfolio(): Promise<PortfolioData> {
+  try {
+    const db = await openPortfolioDB();
+    const saved = await new Promise<Partial<PortfolioData> | null>((resolve) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get('currentData');
+      req.onsuccess = () => resolve((req.result as Partial<PortfolioData>) || null);
+      req.onerror = () => resolve(null);
+    });
+    if (saved && Array.isArray(saved.projects)) {
+      return normalizeLoadedData(saved);
+    }
+  } catch {
+    // fallback below
+  }
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('portfolio_builder_v3');
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<PortfolioData>;
+      if (parsed && Array.isArray(parsed.projects)) {
+        return normalizeLoadedData(parsed);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return normalizeLoadedData(DEFAULT_PORTFOLIO_DATA);
+}
+
+export async function persistPortfolio(data: PortfolioData): Promise<void> {
+  try {
+    const db = await openPortfolioDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      const req = tx.objectStore(IDB_STORE).put(data, 'currentData');
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch {
+      // Storage full
+    }
+  }
+}
+
+export async function loadDriveHandle(): Promise<DirectoryHandleLike | null> {
+  try {
+    const db = await openPortfolioDB();
+    return await new Promise<DirectoryHandleLike | null>((resolve) => {
+      const tx = db.transaction(IDB_HANDLES, 'readonly');
+      const req = tx.objectStore(IDB_HANDLES).get('driveFolder');
+      req.onsuccess = () => resolve((req.result as DirectoryHandleLike) || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveDriveHandle(handle: DirectoryHandleLike): Promise<void> {
+  const db = await openPortfolioDB();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(IDB_HANDLES, 'readwrite');
+    const req = tx.objectStore(IDB_HANDLES).put(handle, 'driveFolder');
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function clearDriveHandle(): Promise<void> {
+  try {
+    const db = await openPortfolioDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(IDB_HANDLES, 'readwrite');
+      const req = tx.objectStore(IDB_HANDLES).delete('driveFolder');
+      req.onsuccess = () => resolve();
+      req.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+}

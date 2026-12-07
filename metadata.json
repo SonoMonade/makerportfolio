@@ -1,0 +1,6 @@
+{
+  "name": "Gloria Angelini — Visual Design & Portfolio Builder",
+  "description": "Portfolio editoriale minimale stile Cargo Collective con Visual Page Builder integrato, gestione menu stile WordPress, libreria media, autosave cartella Drive ed esportazione ZIP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
