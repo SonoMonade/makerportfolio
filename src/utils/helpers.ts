@@ -179,6 +179,101 @@ export function getPortfolioStats(data: PortfolioData): { totalMB: string; image
   return { totalMB, imageCount: embeddedCount };
 }
 
+function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const clean = String(hex || '').trim().replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean;
+  const num = parseInt(full, 16);
+  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
+  return (
+    '#' +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+function mixHex(hexA: string, hexB: string, weightB: number): string {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  if (!a || !b) return hexA;
+  const w = Math.max(0, Math.min(1, weightB));
+  return rgbToHex(
+    a.r + (b.r - a.r) * w,
+    a.g + (b.g - a.g) * w,
+    a.b + (b.b - a.b) * w
+  );
+}
+
+export function getRelativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  const toLinear = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(rgb.r) + 0.7152 * toLinear(rgb.g) + 0.0722 * toLinear(rgb.b);
+}
+
+export function getContrastTextColor(hex: string): string {
+  return getRelativeLuminance(hex) > 0.42 ? '#111111' : '#ffffff';
+}
+
+export function resolveThemeColors(
+  theme: PortfolioData['theme'] | undefined,
+  presets: Record<string, { bg: string; surface: string; text: string; secondary: string; border: string }>
+): {
+  bg: string;
+  surface: string;
+  text: string;
+  secondary: string;
+  border: string;
+  accent: string;
+  accentContrast: string;
+} {
+  const base = presets[theme?.colorScheme || 'white'] || presets.white;
+  const customBg = theme?.customBgColor && hexToRgb(theme.customBgColor) ? theme.customBgColor : '';
+  const customText =
+    theme?.customTextColor && hexToRgb(theme.customTextColor) ? theme.customTextColor : '';
+
+  const bg = customBg || base.bg;
+  const text = customText || (customBg ? getContrastTextColor(customBg) : base.text);
+  const isDarkBg = getRelativeLuminance(bg) < 0.22;
+
+  const surface = customBg ? mixHex(bg, isDarkBg ? '#ffffff' : '#000000', isDarkBg ? 0.06 : 0.04) : base.surface;
+  const border = customBg || customText ? mixHex(bg, text, isDarkBg ? 0.18 : 0.14) : base.border;
+  const secondary = customBg || customText ? mixHex(bg, text, 0.62) : base.secondary;
+
+  const rawAccent = theme?.accentColor && hexToRgb(theme.accentColor) ? theme.accentColor : '';
+  // Default accent adapts to dark mode if user kept default black ink
+  const accent =
+    rawAccent && !(rawAccent.toLowerCase() === '#111111' && isDarkBg)
+      ? rawAccent
+      : isDarkBg
+      ? '#f3f3f2'
+      : '#111111';
+
+  return {
+    bg,
+    surface,
+    text,
+    secondary,
+    border,
+    accent,
+    accentContrast: getContrastTextColor(accent),
+  };
+}
+
 export function createNewBlock(type: NewBlockPreset): ContentBlock {
   switch (type) {
     case 'single':
@@ -186,6 +281,7 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         type: 'single',
         width: '100%',
         align: 'left',
+        aspect: 'auto',
         imgFit: 'cover',
         caption: 'Didascalia immagine.',
         imageUrl: '',
@@ -198,12 +294,14 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         items: [
           {
             caption: 'Dettaglio A',
+            aspect: 'auto',
             imgFit: 'cover',
             imageUrl: '',
             svg: createGraphicPlaceholderSvg('#f4f4f3', '#111111', '#2563eb', 'Dettaglio A', 'abstract'),
           },
           {
             caption: 'Dettaglio B',
+            aspect: 'auto',
             imgFit: 'cover',
             imageUrl: '',
             svg: createGraphicPlaceholderSvg('#f4f4f3', '#111111', '#64748b', 'Dettaglio B', 'editorial'),
@@ -217,6 +315,7 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         gap: '1.5rem',
         items: [1, 2, 3].map((n) => ({
           kind: 'image',
+          aspect: 'auto',
           imgFit: 'cover',
           caption: `Colonna ${n}`,
           imageUrl: '',
@@ -236,6 +335,7 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         gap: '1.25rem',
         items: [1, 2, 3, 4].map((n) => ({
           kind: 'image',
+          aspect: 'auto',
           imgFit: 'cover',
           caption: `0${n}`,
           imageUrl: '',
@@ -255,6 +355,7 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
           },
           {
             kind: 'image',
+            aspect: 'auto',
             imgFit: 'cover',
             caption: 'Tavola esplicativa',
             imageUrl: '',
@@ -269,6 +370,23 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         align: 'left',
         heading: 'Titolo Paragrafo',
         text: 'Clicca sul testo nella pagina per modificarlo direttamente.',
+        accentHeading: false,
+      };
+    case 'buttons':
+      return {
+        type: 'buttons',
+        align: 'left',
+        items: [
+          {
+            id: `btn-${Date.now().toString(36)}`,
+            label: 'Scopri di più',
+            url: 'https://',
+            variant: 'accent',
+            size: 'md',
+            symbol: '→',
+            newTab: true,
+          },
+        ],
       };
     case 'video':
       return {
@@ -283,6 +401,22 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         type: 'spacer',
         height: 44,
         showLine: true,
+        lineStyle: 'solid',
+        symbol: '',
+        label: '',
+        align: 'center',
+        useAccentColor: false,
+      };
+    case 'symbol':
+      return {
+        type: 'spacer',
+        height: 48,
+        showLine: true,
+        lineStyle: 'symbol',
+        symbol: '✦',
+        label: '',
+        align: 'center',
+        useAccentColor: true,
       };
     case 'callout':
       return {

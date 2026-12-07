@@ -7,6 +7,7 @@ import {
 import {
   createGraphicPlaceholderSvg,
   escapeHtml,
+  resolveThemeColors,
   safeUrl,
   slugify,
 } from './helpers';
@@ -131,11 +132,16 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
   // Escape "<" so embedded JSON can never close the <script> tag prematurely
   const embeddedData = JSON.stringify(publicData).replace(/</g, '\\u003c');
   const t = publicData.theme || DEFAULT_PORTFOLIO_DATA.theme;
-  const pal = THEME_PRESETS[t.colorScheme] || THEME_PRESETS.white;
+  const pal = resolveThemeColors(t, THEME_PRESETS);
   const fnt = FONT_PRESETS[t.fontFamily] || FONT_PRESETS.sans;
   const maxW = t.maxWidth || '1040px';
 
   const footerImg = safeUrl(publicData.footerImageUrl);
+  const footerAspect = publicData.footerImageAspect || 'auto';
+  const footerBoxStyle =
+    footerAspect !== 'auto'
+      ? `aspect-ratio:${escapeHtml(footerAspect)};--img-height:100%;`
+      : '--img-height:auto;';
   const footerVisual = footerImg
     ? `<img src="${escapeHtml(footerImg)}" alt="${escapeHtml(publicData.siteTitle)}">`
     : createGraphicPlaceholderSvg('#f2f2f0', '#111111', '#868e96', 'Colophon', 'abstract');
@@ -151,21 +157,21 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --bg-color:${pal.bg}; --surface-color:${pal.surface}; --text-primary:${pal.text}; --text-secondary:${pal.secondary}; --border-color:${pal.border}; --max-width:${maxW}; --font-body:${fnt.body}; --font-display:${fnt.display}; }
+    :root { --bg-color:${pal.bg}; --surface-color:${pal.surface}; --text-primary:${pal.text}; --text-secondary:${pal.secondary}; --border-color:${pal.border}; --accent-color:${pal.accent}; --accent-contrast:${pal.accentContrast}; --max-width:${maxW}; --font-body:${fnt.body}; --font-display:${fnt.display}; }
     * { box-sizing:border-box; margin:0; padding:0; }
     html { scroll-behavior:smooth; }
     body { background:var(--bg-color); color:var(--text-primary); font-family:var(--font-body); font-size:14px; line-height:1.55; -webkit-font-smoothing:antialiased; padding:0 1.5rem 5rem 1.5rem; }
-    button, a { color:inherit; text-decoration:none; font-family:inherit; cursor:pointer; background:none; border:none; transition:opacity .18s ease; }
-    a:hover, button:hover { opacity:.6; }
+    button, a { color:inherit; text-decoration:none; font-family:inherit; cursor:pointer; background:none; border:none; transition:opacity .18s ease, background-color .18s ease, border-color .18s ease; }
+    a:hover, button:hover { opacity:.72; }
     .site-header { position:sticky; top:0; z-index:500; background:var(--bg-color); max-width:var(--max-width); margin:0 auto 3rem auto; padding:1.25rem 0 1rem 0; border-bottom:1px solid var(--text-primary); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
     .brand-title { font-family:var(--font-display); font-size:15px; font-weight:700; letter-spacing:-0.01em; }
     .top-nav { display:flex; align-items:center; flex-wrap:wrap; gap:1.25rem; font-size:13px; color:var(--text-secondary); }
-    .top-nav button.active, .top-nav a.active { color:var(--text-primary); font-weight:600; text-decoration:underline; text-underline-offset:6px; }
+    .top-nav button.active, .top-nav a.active { color:var(--accent-color); font-weight:600; text-decoration:underline; text-underline-offset:6px; text-decoration-color:var(--accent-color); }
     .project-stage { max-width:var(--max-width); margin:0 auto 4.5rem auto; }
     .home-hero { padding:.5rem 0 1rem 0; }
-    .home-hero.layout-wireframe { display:grid; grid-template-columns:1fr 1.15fr; gap:2.75rem; align-items:stretch; }
-    .home-wireframe-media { width:100%; min-height:290px; aspect-ratio:4/3; background:var(--surface-color); border:1px solid var(--border-color); border-radius:4px; overflow:hidden; }
-    .home-wireframe-media img, .home-wireframe-media svg { width:100%; height:100%; object-fit:cover; display:block; }
+    .home-hero.layout-wireframe { display:grid; grid-template-columns:1fr 1.15fr; gap:2.75rem; align-items:center; }
+    .home-wireframe-media { width:100%; background:var(--surface-color); border:1px solid var(--border-color); border-radius:4px; overflow:hidden; }
+    .home-wireframe-media img, .home-wireframe-media svg { width:100%; height:var(--img-height, auto); object-fit:cover; display:block; }
     .home-wireframe-content { display:flex; flex-direction:column; justify-content:center; }
     .home-hero.layout-left { max-width:72ch; }
     .home-hero.layout-center { max-width:68ch; margin:0 auto; text-align:center; }
@@ -174,9 +180,21 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .home-eyebrow { font-size:12px; color:var(--text-secondary); margin-bottom:.75rem; }
     .home-headline { font-family:var(--font-display); font-size:clamp(26px, 3.4vw, 38px); font-weight:600; letter-spacing:-0.025em; line-height:1.2; margin-bottom:1.1rem; text-wrap:balance; }
     .home-intro { font-size:15px; color:var(--text-secondary); line-height:1.7; margin-bottom:1.75rem; white-space:pre-line; }
-    .home-actions { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; }
-    .btn-primary { padding:.55rem 1.15rem; background:var(--text-primary); color:var(--bg-color); border-radius:4px; font-size:12.5px; font-weight:500; display:inline-flex; align-items:center; }
-    .btn-secondary { padding:.55rem 1.05rem; border:1px solid var(--border-color); border-radius:4px; font-size:12.5px; font-weight:500; color:var(--text-primary); display:inline-flex; align-items:center; }
+    .home-actions { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; }
+    .btn-primary { padding:.55rem 1.15rem; background:var(--accent-color); color:var(--accent-contrast); border-radius:4px; font-size:12.5px; font-weight:500; display:inline-flex; align-items:center; gap:.45rem; }
+    .btn-secondary { padding:.55rem 1.05rem; border:1px solid var(--border-color); border-radius:4px; font-size:12.5px; font-weight:500; color:var(--text-primary); display:inline-flex; align-items:center; gap:.45rem; }
+    .el-buttons-row { display:flex; flex-wrap:wrap; gap:.65rem; align-items:center; }
+    .el-buttons-row.align-left { justify-content:flex-start; }
+    .el-buttons-row.align-center { justify-content:center; }
+    .el-buttons-row.align-right { justify-content:flex-end; }
+    .el-btn { display:inline-flex; align-items:center; justify-content:center; gap:.45rem; border-radius:4px; font-weight:500; line-height:1.25; transition:opacity .18s ease, transform .12s ease; }
+    .el-btn--sm { padding:.4rem .8rem; font-size:11.5px; }
+    .el-btn--md { padding:.55rem 1.15rem; font-size:12.5px; }
+    .el-btn--lg { padding:.72rem 1.45rem; font-size:14px; }
+    .el-btn--accent { background:var(--accent-color); color:var(--accent-contrast); border:1px solid var(--accent-color); }
+    .el-btn--solid { background:var(--text-primary); color:var(--bg-color); border:1px solid var(--text-primary); }
+    .el-btn--outline { background:transparent; color:var(--text-primary); border:1px solid var(--border-color); }
+    .el-btn--ghost { background:transparent; color:var(--accent-color); border:1px solid transparent; padding-left:.25rem; padding-right:.25rem; text-decoration:underline; text-underline-offset:4px; }
     .project-header { margin-bottom:2.5rem; max-width:68ch; }
     .project-title { font-family:var(--font-display); font-size:26px; font-weight:600; letter-spacing:-.02em; margin-bottom:.35rem; }
     .project-meta { font-size:12.5px; color:var(--text-secondary); margin-bottom:1rem; }
@@ -190,28 +208,40 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .media-frame img, .media-frame svg { width:100%; height:var(--img-height, auto); object-fit:var(--img-fit, cover); display:block; }
     .media-frame img, .home-wireframe-media img, .bio-portrait-frame img { cursor:zoom-in; }
     .media-caption { font-size:12px; color:var(--text-secondary); margin-top:.55rem; }
-    .media-row-2 { display:grid; grid-template-columns:var(--row-ratio, 1fr 1fr); gap:1.5rem; }
+    .media-row-2 { display:grid; grid-template-columns:var(--row-ratio, 1fr 1fr); gap:1.5rem; align-items:start; }
     .el-grid { display:grid; grid-template-columns:var(--grid-cols, 1fr 1fr 1fr); gap:var(--grid-gap, 1.5rem); align-items:start; }
     .el-col { display:flex; flex-direction:column; gap:.65rem; min-width:0; }
     .el-text-block { max-width:var(--block-width, 68ch); }
     .el-text-block.align-center { margin:0 auto; text-align:center; }
     .el-text-block.align-right { margin-left:auto; text-align:right; }
     .el-text-heading { font-family:var(--font-display); font-size:18px; font-weight:600; margin-bottom:.45rem; }
+    .el-text-heading.is-accent { color:var(--accent-color); }
     .el-text-body { font-size:14px; line-height:1.7; white-space:pre-line; }
     .el-video-wrap { position:relative; width:100%; aspect-ratio:16/9; background:#111; border-radius:4px; overflow:hidden; border:1px solid var(--border-color); }
     .el-video-wrap iframe, .el-video-wrap video { position:absolute; inset:0; width:100%; height:100%; border:0; }
-    .el-spacer { width:100%; height:var(--spacer-h, 40px); display:flex; align-items:center; }
-    .el-spacer.has-line::after { content:""; width:100%; height:1px; background:var(--border-color); }
+    .el-divider { width:100%; min-height:var(--spacer-h, 40px); display:flex; align-items:center; gap:.9rem; color:var(--divider-color, var(--border-color)); }
+    .el-divider.align-left { justify-content:flex-start; }
+    .el-divider.align-center { justify-content:center; }
+    .el-divider.align-right { justify-content:flex-end; }
+    .el-divider-line { flex:1; height:0; border-top:1px solid currentColor; }
+    .el-divider-line.dashed { border-top-style:dashed; }
+    .el-divider-line.dotted { border-top-style:dotted; border-top-width:2px; }
+    .el-divider-line.double { border-top-style:double; border-top-width:3px; }
+    .el-divider-line.short { flex:0 0 96px; border-top-width:2px; }
+    .el-divider-glyph { font-size:15px; line-height:1; letter-spacing:.12em; color:var(--divider-glyph-color, var(--text-primary)); flex-shrink:0; }
+    .el-divider-label { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--divider-label-color, var(--text-secondary)); flex-shrink:0; }
     .media-callout { padding:1.5rem 1.75rem; background:var(--surface-color); border-radius:4px; border:1px solid var(--border-color); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem; }
+    .callout-link { padding:.55rem 1.05rem; border:1px solid var(--accent-color); color:var(--accent-color); border-radius:4px; font-size:12.5px; font-weight:500; display:inline-flex; align-items:center; }
     .bio-grid { display:grid; grid-template-columns:1.2fr 1fr; gap:3rem; margin-top:2rem; }
     .bio-top-split { display:grid; grid-template-columns:1fr 220px; gap:2.5rem; align-items:start; margin-bottom:2.25rem; }
     .bio-top-split.no-portrait { grid-template-columns:1fr; }
-    .bio-portrait-frame { width:100%; aspect-ratio:3/4; background:var(--surface-color); border:1px solid var(--border-color); border-radius:4px; overflow:hidden; }
-    .bio-portrait-frame img, .bio-portrait-frame svg { width:100%; height:100%; object-fit:cover; display:block; }
+    .bio-portrait-frame { width:100%; background:var(--surface-color); border:1px solid var(--border-color); border-radius:4px; overflow:hidden; }
+    .bio-portrait-frame img, .bio-portrait-frame svg { width:100%; height:var(--img-height, auto); object-fit:cover; display:block; }
     .bio-block h2 { font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:1rem; }
     .bio-block p { margin-bottom:1rem; line-height:1.7; white-space:pre-line; }
     .contact-list { list-style:none; display:flex; flex-direction:column; gap:.65rem; }
-    .contact-list li { display:flex; justify-content:space-between; border-bottom:1px solid var(--border-color); padding-bottom:.5rem; }
+    .contact-list li { display:flex; justify-content:space-between; gap:1rem; border-bottom:1px solid var(--border-color); padding-bottom:.5rem; }
+    .contact-list a { color:var(--accent-color); }
     .cv-section { margin-top:2.75rem; padding-top:2rem; border-top:1px solid var(--border-color); }
     .cv-section h2 { font-size:12px; font-weight:600; color:var(--text-secondary); margin-bottom:1.15rem; }
     .cv-list { list-style:none; display:flex; flex-direction:column; gap:.75rem; }
@@ -223,7 +253,7 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .index-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:1.75rem; }
     .index-label { font-size:12.5px; color:var(--text-secondary); }
     .empty-index-box { padding:2.5rem 1.5rem; border:1px dashed var(--border-color); border-radius:4px; text-align:center; color:var(--text-secondary); }
-    .project-index { display:grid; grid-template-columns:repeat(4, 1fr); gap:2.25rem 1.25rem; }
+    .project-index { display:grid; grid-template-columns:repeat(4, 1fr); gap:2.25rem 1.25rem; align-items:start; }
     .project-index.layout-cols-3 { grid-template-columns:repeat(3, 1fr); gap:2.5rem 1.5rem; }
     .project-index.layout-cols-2 { grid-template-columns:repeat(2, 1fr); gap:2.75rem 2rem; }
     .project-index.layout-list { grid-template-columns:1fr; gap:.85rem; }
@@ -232,16 +262,16 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .project-index.layout-list .card-thumb { width:96px; flex-shrink:0; }
     .project-card { text-align:left; display:flex; flex-direction:column; gap:.55rem; }
     .project-card.is-hidden { display:none; }
-    .card-thumb { width:100%; aspect-ratio:280/188; background:var(--surface-color); border-radius:3px; overflow:hidden; border:1px solid var(--border-color); }
-    .card-thumb img, .card-thumb svg { width:100%; height:100%; object-fit:cover; display:block; }
+    .card-thumb { width:100%; background:var(--surface-color); border-radius:3px; overflow:hidden; border:1px solid var(--border-color); }
+    .card-thumb img, .card-thumb svg { width:100%; height:var(--img-height, auto); object-fit:cover; display:block; }
     .card-title { font-size:13.5px; font-weight:600; margin-top:.55rem; }
-    .project-card.active-project .card-title::before { content:"• "; }
+    .project-card.active-project .card-title::before { content:"• "; color:var(--accent-color); }
     .card-tags { display:flex; flex-wrap:wrap; gap:.35rem; font-size:11.5px; color:var(--text-secondary); }
     .tag-link { cursor:pointer; }
-    .tag-link:hover { color:var(--text-primary); text-decoration:underline; }
+    .tag-link:hover, .tag-link.active-tag { color:var(--accent-color); text-decoration:underline; }
     .site-footer { max-width:var(--max-width); margin:5rem auto 0 auto; padding:2rem 0; border-top:1px solid var(--text-primary); border-bottom:1px solid var(--text-primary); display:grid; grid-template-columns:220px 1fr; gap:2.5rem; align-items:center; font-size:12.5px; color:var(--text-secondary); }
-    .footer-media-box { width:100%; aspect-ratio:16/10; background:var(--surface-color); border:1px solid var(--border-color); border-radius:3px; overflow:hidden; }
-    .footer-media-box img, .footer-media-box svg { width:100%; height:100%; object-fit:cover; display:block; }
+    .footer-media-box { width:100%; background:var(--surface-color); border:1px solid var(--border-color); border-radius:3px; overflow:hidden; }
+    .footer-media-box img, .footer-media-box svg { width:100%; height:var(--img-height, auto); object-fit:cover; display:block; }
     .footer-text-box { display:flex; flex-direction:column; gap:.4rem; }
     .footer-title-line { font-size:13.5px; font-weight:600; color:var(--text-primary); }
     .lb-overlay { position:fixed; inset:0; background:rgba(12,12,13,.94); z-index:2000; display:none; flex-direction:column; justify-content:space-between; padding:1.5rem; color:#fff; }
@@ -263,11 +293,11 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
   </header>
   <main id="project-stage" class="project-stage"></main>
   <section class="index-section">
-    <div class="index-header"><span class="index-label" id="index-status"></span><button type="button" id="btn-reset-filter" style="font-size:12px;text-decoration:underline;" hidden>Mostra tutti</button></div>
+    <div class="index-header"><span class="index-label" id="index-status"></span><button type="button" id="btn-reset-filter" style="font-size:12px;text-decoration:underline;color:var(--accent-color);" hidden>Mostra tutti</button></div>
     <div class="project-index layout-${escapeHtml(t.gridLayout || 'cols-4')}" id="project-grid"></div>
   </section>
   <footer class="site-footer">
-    <div class="footer-media-box">${footerVisual}</div>
+    <div class="footer-media-box" style="${footerBoxStyle}">${footerVisual}</div>
     <div class="footer-text-box"><div class="footer-title-line">${escapeHtml(publicData.footerCopy)}</div><div>${escapeHtml(publicData.footerNote)}</div></div>
   </footer>
   <div class="lb-overlay" id="lb-overlay"><div class="lb-top"><span id="lb-count"></span><button type="button" id="lb-close" style="color:#fff;font-size:20px;">✕</button></div><div class="lb-stage"><button type="button" class="lb-nav lb-prev" id="lb-prev">←</button><img id="lb-img" src="" alt=""><button type="button" class="lb-nav lb-next" id="lb-next">→</button></div><div class="lb-cap" id="lb-cap"></div></div>
@@ -276,8 +306,45 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     let state = { view: 'home', projectIndex: 0, pageIndex: 0, activeTag: null, lb: [], lbIdx: 0 };
     const stageEl = document.getElementById('project-stage'), gridEl = document.getElementById('project-grid'), statusEl = document.getElementById('index-status'), resetBtn = document.getElementById('btn-reset-filter'), navEl = document.getElementById('top-nav');
     const esc = s => s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-    const safeHref = u => { if (!u) return ''; const v = String(u).trim(); if (v.startsWith('data:image/')) return v; if (/^(https?:|mailto:|tel:|\\/|\\.\\/|\\.\\.\\/)/i.test(v)) return v; if (!v.includes(':')) return v; return '#'; };
+    const safeHref = u => { if (!u) return ''; const v = String(u).trim(); if (v.startsWith('#')) return v; if (v.startsWith('data:image/')) return v; if (/^(https?:|mailto:|tel:|\\/|\\.\\/|\\.\\.\\/)/i.test(v)) return v; if (!v.includes(':')) return v; return '#'; };
     const visual = (url, svg, alt, click) => { const c = safeHref(url); return c ? '<img src="' + esc(c) + '" alt="' + esc(alt || '') + '" loading="lazy"' + (click ? ' data-lb="' + esc(c) + '"' : '') + '>' : (svg || ''); };
+    const frameStyle = (aspect, maxHeight, imgFit) => {
+      const fit = esc(imgFit || 'cover');
+      const mh = Number(maxHeight);
+      if (mh > 0) return '--img-height:' + mh + 'px;--img-fit:' + fit + ';';
+      if (aspect && aspect !== 'auto') return 'aspect-ratio:' + esc(aspect) + ';--img-height:100%;--img-fit:' + fit + ';';
+      return '--img-height:auto;--img-fit:' + fit + ';';
+    };
+    const renderActionBtn = (btn) => {
+      const variant = ['accent','solid','outline','ghost'].includes(btn.variant) ? btn.variant : 'accent';
+      const size = ['sm','md','lg'].includes(btn.size) ? btn.size : 'md';
+      const sym = btn.symbol ? '<span>' + esc(btn.symbol) + '</span>' : '';
+      const rawUrl = String(btn.url || '').trim();
+      const cls = 'el-btn el-btn--' + variant + ' el-btn--' + size;
+      if (rawUrl.startsWith('#')) {
+        return '<button type="button" class="' + cls + '" data-nav-hash="' + esc(rawUrl) + '"><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</button>';
+      }
+      const href = safeHref(rawUrl) || '#';
+      const target = btn.newTab && /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return '<a href="' + esc(href) + '"' + target + ' class="' + cls + '"><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</a>';
+    };
+    const renderSpacerBlock = (bl) => {
+      const h = Number(bl.height) || 40;
+      const align = ['left','center','right'].includes(bl.align) ? bl.align : 'center';
+      const style = bl.lineStyle || (bl.showLine ? 'solid' : 'none');
+      const hasGlyph = Boolean(bl.symbol || bl.label);
+      const colStyle = bl.useAccentColor ? '--divider-color:var(--accent-color);--divider-glyph-color:var(--accent-color);--divider-label-color:var(--accent-color);' : '';
+      if (style === 'none' && !hasGlyph) return '<div class="el-divider" style="--spacer-h:' + h + 'px;"></div>';
+      if (style === 'short' && !hasGlyph) return '<div class="el-divider align-' + align + '" style="--spacer-h:' + h + 'px;' + colStyle + '"><span class="el-divider-line short"></span></div>';
+      if (style !== 'symbol' && !hasGlyph) return '<div class="el-divider align-' + align + '" style="--spacer-h:' + h + 'px;' + colStyle + '"><span class="el-divider-line ' + esc(style) + '"></span></div>';
+      const showLines = bl.showLine !== false && style !== 'none';
+      const lineCls = (style === 'dashed' || style === 'dotted' || style === 'double') ? style : '';
+      const leftLine = showLines && align !== 'left' ? '<span class="el-divider-line ' + lineCls + '"></span>' : '';
+      const rightLine = showLines && align !== 'right' ? '<span class="el-divider-line ' + lineCls + '"></span>' : '';
+      const glyphHtml = bl.symbol ? '<span class="el-divider-glyph">' + esc(bl.symbol) + '</span>' : '';
+      const labelHtml = bl.label ? '<span class="el-divider-label">' + esc(bl.label) + '</span>' : '';
+      return '<div class="el-divider align-' + align + '" style="--spacer-h:' + h + 'px;' + colStyle + '">' + leftLine + glyphHtml + labelHtml + rightLine + '</div>';
+    };
     const videoHtml = bl => {
       const u = (bl.videoUrl || '').trim();
       const yt = u.match(/(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/)|youtu\\.be\\/)([a-zA-Z0-9_-]{6,})/);
@@ -288,6 +355,16 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       return '';
     };
     const setHash = h => { if (history.replaceState) history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); };
+    function navigateByHash(raw) {
+      const h = String(raw || '').replace(/^#/, '').trim();
+      if (!h || h === 'home') { openHome(); return; }
+      if (h === 'info') { openInfo(); return; }
+      const pgIdx = (DATA.customPages || []).findIndex(x => x.id === h);
+      if (pgIdx >= 0) { openPg(pgIdx); return; }
+      const pIdx = (DATA.projects || []).findIndex(x => x.id === h);
+      if (pIdx >= 0) { openP(pIdx); return; }
+      openHome();
+    }
     function renderNav() {
       navEl.innerHTML = (DATA.menu || []).map((m, idx) => {
         if (m.visible === false) return '';
@@ -306,7 +383,12 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       else if (m.type === 'tag') { state.activeTag = state.activeTag === m.target ? null : m.target; renderNav(); renderIndex(); document.querySelector('.index-section')?.scrollIntoView({ behavior:'smooth' }); }
       else if (m.type === 'next' && DATA.projects.length) openP(state.view === 'home' ? 0 : (state.projectIndex + 1) % DATA.projects.length);
     });
-    stageEl.addEventListener('click', e => { const img = e.target.closest('img[data-lb]'); if (img) openLb(img.dataset.lb); });
+    stageEl.addEventListener('click', e => {
+      const navBtn = e.target.closest('[data-nav-hash]');
+      if (navBtn) { e.preventDefault(); navigateByHash(navBtn.dataset.navHash); return; }
+      const img = e.target.closest('img[data-lb]');
+      if (img) openLb(img.dataset.lb);
+    });
     gridEl.addEventListener('click', e => {
       const t = e.target.closest('.tag-link'); if (t) { e.stopPropagation(); state.activeTag = state.activeTag === t.dataset.tag ? null : t.dataset.tag; renderNav(); renderIndex(); return; }
       const b = e.target.closest('.card-select-btn'); if (b) openP(Number(b.dataset.index));
@@ -337,10 +419,14 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       if (state.view === 'home') {
         const h = DATA.home || {}, hl = (DATA.theme && DATA.theme.homeLayout) || 'wireframe';
         const cta = DATA.projects.length ? '<button type="button" class="btn-primary" onclick="openP(0)">' + esc(h.ctaText || 'Esplora i progetti →') + '</button>' : '';
-        const acts = '<div class="home-actions">' + cta + '<button type="button" class="btn-secondary" onclick="openInfo()">Chi sono &amp; CV</button></div>';
+        const secLabel = h.secondaryCtaText !== undefined ? String(h.secondaryCtaText).trim() : 'Chi sono & CV';
+        const secCta = secLabel ? '<button type="button" class="btn-secondary" onclick="openInfo()">' + esc(secLabel) + '</button>' : '';
+        const extraBtns = (h.extraButtons || []).map(renderActionBtn).join('');
+        const acts = '<div class="home-actions">' + cta + secCta + extraBtns + '</div>';
         if (hl === 'wireframe') {
           const heroVis = safeHref(h.heroImageUrl) ? '<img src="' + esc(safeHref(h.heroImageUrl)) + '" alt="' + esc(h.headline || '') + '" data-lb="' + esc(safeHref(h.heroImageUrl)) + '">' : '';
-          stageEl.innerHTML = '<section class="home-hero layout-wireframe"><div class="home-wireframe-media">' + heroVis + '</div><div class="home-wireframe-content"><p class="home-eyebrow">' + esc(h.eyebrow) + '</p><h1 class="home-headline">' + esc(h.headline) + '</h1><p class="home-intro">' + esc(h.intro) + '</p>' + acts + '</div></section>';
+          const heroStyle = frameStyle(h.heroAspect || 'auto', '', 'cover');
+          stageEl.innerHTML = '<section class="home-hero layout-wireframe"><div class="home-wireframe-media" style="' + heroStyle + '">' + heroVis + '</div><div class="home-wireframe-content"><p class="home-eyebrow">' + esc(h.eyebrow) + '</p><h1 class="home-headline">' + esc(h.headline) + '</h1><p class="home-intro">' + esc(h.intro) + '</p>' + acts + '</div></section>';
         } else if (hl === 'split') {
           stageEl.innerHTML = '<section class="home-hero layout-split"><div><p class="home-eyebrow">' + esc(h.eyebrow) + '</p><h1 class="home-headline" style="margin-bottom:0">' + esc(h.headline) + '</h1></div><div><p class="home-intro">' + esc(h.intro) + '</p>' + acts + '</div></section>';
         } else {
@@ -350,34 +436,46 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       }
       if (state.view === 'info') {
         const b = DATA.bio, pUrl = safeHref(b.portraitUrl), showP = b.showPortrait !== false && pUrl;
-        const portraitBlock = showP ? '<div class="bio-portrait-frame"><img src="' + esc(pUrl) + '" alt="' + esc(b.title) + '" loading="lazy" data-lb="' + esc(pUrl) + '"></div>' : '';
+        const portraitStyle = frameStyle(b.portraitAspect || 'auto', '', 'cover');
+        const portraitBlock = showP ? '<div class="bio-portrait-frame" style="' + portraitStyle + '"><img src="' + esc(pUrl) + '" alt="' + esc(b.title) + '" loading="lazy" data-lb="' + esc(pUrl) + '"></div>' : '';
         const cvBlock = (b.cvSections || []).map(sec => '<section class="cv-section"><h2>' + esc(sec.title || 'Curriculum Vitae') + '</h2><ul class="cv-list">' + (sec.items || []).map(it => '<li><span class="cv-period">' + esc(it.period) + '</span><div><div class="cv-role">' + esc(it.role) + '</div><div class="cv-org">' + esc(it.org) + '</div></div></li>').join('') + '</ul></section>').join('');
-        stageEl.innerHTML = '<article><div class="bio-top-split ' + (showP ? '' : 'no-portrait') + '"><header class="project-header" style="margin-bottom:0"><h1 class="project-title">' + esc(b.title) + '</h1><p class="project-meta">' + esc(b.subtitle) + '</p><p class="project-description">' + esc(b.intro) + '</p></header>' + portraitBlock + '</div><div class="bio-grid"><div class="bio-block"><h2>Metodo &amp; Pratica</h2>' + (b.paragraphs || []).map(p => '<p>' + esc(p) + '</p>').join('') + '</div><div class="bio-block"><h2>Contatti &amp; Riferimenti</h2><ul class="contact-list">' + (b.contacts || []).map(c => '<li><span>' + esc(c.label) + '</span>' + (safeHref(c.href) ? '<a href="' + esc(safeHref(c.href)) + '" target="_blank" rel="noopener noreferrer">' + esc(c.value) + '</a>' : '<span>' + esc(c.value) + '</span>') + '</li>').join('') + '</ul></div></div>' + cvBlock + '</article>';
+        stageEl.innerHTML = '<article><div class="bio-top-split ' + (showP ? '' : 'no-portrait') + '"><header class="project-header" style="margin-bottom:0"><h1 class="project-title">' + esc(b.title) + '</h1><p class="project-meta">' + esc(b.subtitle) + '</p><p class="project-description">' + esc(b.intro) + '</p></header>' + portraitBlock + '</div><div class="bio-grid"><div class="bio-block"><h2>' + esc(b.methodTitle || 'Metodo & Pratica') + '</h2>' + (b.paragraphs || []).map(p => '<p>' + esc(p) + '</p>').join('') + '</div><div class="bio-block"><h2>' + esc(b.contactsTitle || 'Contatti & Riferimenti') + '</h2><ul class="contact-list">' + (b.contacts || []).map(c => '<li><span>' + esc(c.label) + '</span>' + (safeHref(c.href) ? '<a href="' + esc(safeHref(c.href)) + '" target="_blank" rel="noopener noreferrer">' + esc(c.value) + '</a>' : '<span>' + esc(c.value) + '</span>') + '</li>').join('') + '</ul></div></div>' + cvBlock + '</article>';
         return;
       }
       const p = state.view === 'page' ? DATA.customPages[state.pageIndex] : DATA.projects[state.projectIndex];
       if (!p) { openHome(); return; }
       const blocks = (p.blocks || []).map(bl => {
-        if (bl.type === 'single') { const hs = (bl.maxHeight ? '--img-height:' + Number(bl.maxHeight) + 'px;' : '') + '--img-fit:' + esc(bl.imgFit || 'cover') + ';'; return '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="media-frame" style="' + hs + '">' + visual(bl.imageUrl, bl.svg, bl.caption, true) + '</div>' + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>'; }
-        if (bl.type === 'pair') return '<div class="media-row-2" style="--row-ratio:' + esc(bl.ratio || '1fr 1fr') + ';">' + (bl.items || []).map(i => '<figure class="media-item"><div class="media-frame" style="' + (i.maxHeight ? '--img-height:' + Number(i.maxHeight) + 'px;' : '') + '--img-fit:' + esc(i.imgFit || 'cover') + ';">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<figcaption class="media-caption">' + esc(i.caption) + '</figcaption>' : '') + '</figure>').join('') + '</div>';
-        if (bl.type === 'grid') return '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';--grid-gap:' + esc(bl.gap || '1.5rem') + ';">' + (bl.items || []).map(i => i.kind === 'text' ? '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p></div>' : '<div class="el-col"><div class="media-frame" style="' + (i.maxHeight ? '--img-height:' + Number(i.maxHeight) + 'px;' : '') + '--img-fit:' + esc(i.imgFit || 'cover') + ';">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div>').join('') + '</div>';
-        if (bl.type === 'text') return '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading">' + esc(bl.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(bl.text) + '</p></div>';
+        if (bl.type === 'single') { return '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(bl.aspect || 'auto', bl.maxHeight, bl.imgFit) + '">' + visual(bl.imageUrl, bl.svg, bl.caption, true) + '</div>' + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>'; }
+        if (bl.type === 'pair') return '<div class="media-row-2" style="--row-ratio:' + esc(bl.ratio || '1fr 1fr') + ';">' + (bl.items || []).map(i => '<figure class="media-item"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<figcaption class="media-caption">' + esc(i.caption) + '</figcaption>' : '') + '</figure>').join('') + '</div>';
+        if (bl.type === 'grid') return '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';--grid-gap:' + esc(bl.gap || '1.5rem') + ';">' + (bl.items || []).map(i => i.kind === 'text' ? '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p></div>' : '<div class="el-col"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div>').join('') + '</div>';
+        if (bl.type === 'text') return '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading ' + (bl.accentHeading ? 'is-accent' : '') + '">' + esc(bl.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(bl.text) + '</p></div>';
+        if (bl.type === 'buttons') return '<div class="el-buttons-row align-' + esc(bl.align || 'left') + '">' + (bl.items || []).map(renderActionBtn).join('') + '</div>';
         if (bl.type === 'video') return '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';">' + videoHtml(bl) + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>';
-        if (bl.type === 'spacer') return '<div class="el-spacer ' + (bl.showLine ? 'has-line' : '') + '" style="--spacer-h:' + (Number(bl.height) || 40) + 'px;"></div>';
-        if (bl.type === 'callout') return '<aside class="media-callout"><div><div style="font-weight:600;margin-bottom:2px;">' + esc(bl.title) + '</div><div style="font-size:12px;color:var(--text-secondary);">' + esc(bl.subtitle) + '</div></div><a href="' + esc(safeHref(bl.linkUrl) || '#') + '" target="_blank" rel="noopener noreferrer" class="btn-secondary">' + esc(bl.linkText || 'Apri link ↗') + '</a></aside>';
+        if (bl.type === 'spacer') return renderSpacerBlock(bl);
+        if (bl.type === 'callout') {
+          const href = safeHref(bl.linkUrl) || '#';
+          const isHash = String(bl.linkUrl || '').trim().startsWith('#');
+          const actionEl = isHash
+            ? '<button type="button" class="callout-link" data-nav-hash="' + esc(bl.linkUrl) + '">' + esc(bl.linkText || 'Apri link ↗') + '</button>'
+            : '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" class="callout-link">' + esc(bl.linkText || 'Apri link ↗') + '</a>';
+          return '<aside class="media-callout"><div><div style="font-weight:600;margin-bottom:2px;">' + esc(bl.title) + '</div><div style="font-size:12px;color:var(--text-secondary);">' + esc(bl.subtitle) + '</div></div>' + actionEl + '</aside>';
+        }
         return '';
       }).join('');
       stageEl.innerHTML = '<article><header class="project-header"><h1 class="project-title">' + esc(p.title) + '</h1><p class="project-meta">' + esc(p.meta) + '</p><p class="project-description">' + esc(p.description) + '</p></header><section class="media-stream">' + blocks + '</section></article>';
     }
     function renderIndex() {
-      if (!DATA.projects.length) { statusEl.textContent = 'Progetti (0)'; resetBtn.hidden = true; gridEl.className = ''; gridEl.innerHTML = '<div class="empty-index-box"><p style="font-size:13px;">Nessun progetto pubblicato ancora.</p></div>'; return; }
+      const idxTitle = DATA.indexTitle || 'Progetti';
+      const emptyTxt = DATA.indexEmptyText || 'Nessun progetto pubblicato ancora.';
+      const thumbStyle = frameStyle((DATA.theme && DATA.theme.thumbAspect) || 'auto', '', 'cover');
+      if (!DATA.projects.length) { statusEl.textContent = idxTitle + ' (0)'; resetBtn.hidden = true; gridEl.className = ''; gridEl.innerHTML = '<div class="empty-index-box"><p style="font-size:13px;">' + esc(emptyTxt) + '</p></div>'; return; }
       let count = 0;
       gridEl.innerHTML = DATA.projects.map((p, idx) => {
         const ok = !state.activeTag || (p.tags || []).includes(state.activeTag);
         if (ok) count++;
-        return '<div class="project-card ' + (state.view === 'project' && state.projectIndex === idx ? 'active-project' : '') + ' ' + (!ok ? 'is-hidden' : '') + '"><button type="button" class="card-select-btn" data-index="' + idx + '"><div class="card-thumb">' + visual(p.thumbUrl, p.thumbSvg, p.title, false) + '</div><div class="card-title">' + esc(p.title) + '</div></button><div class="card-tags">' + (p.tags || []).map((t, ti) => '<span class="tag-link" data-tag="' + esc(t) + '">' + esc(t) + (ti < p.tags.length - 1 ? ' ·' : '') + '</span>').join(' ') + '</div></div>';
+        return '<div class="project-card ' + (state.view === 'project' && state.projectIndex === idx ? 'active-project' : '') + ' ' + (!ok ? 'is-hidden' : '') + '"><button type="button" class="card-select-btn" data-index="' + idx + '"><div class="card-thumb" style="' + thumbStyle + '">' + visual(p.thumbUrl, p.thumbSvg, p.title, false) + '</div><div class="card-title">' + esc(p.title) + '</div></button><div class="card-tags">' + (p.tags || []).map((t, ti) => '<span class="tag-link ' + (state.activeTag === t ? 'active-tag' : '') + '" data-tag="' + esc(t) + '">' + esc(t) + (ti < p.tags.length - 1 ? ' ·' : '') + '</span>').join(' ') + '</div></div>';
       }).join('');
-      statusEl.textContent = state.activeTag ? 'Filtro: "' + state.activeTag + '" (' + count + ')' : 'Tutti i progetti (' + DATA.projects.length + ')';
+      statusEl.textContent = state.activeTag ? 'Filtro: "' + state.activeTag + '" (' + count + ')' : idxTitle + ' (' + DATA.projects.length + ')';
       resetBtn.hidden = !state.activeTag;
     }
     window.openHome = () => { state.view = 'home'; state.activeTag = null; setHash(''); renderStage(); renderIndex(); window.scrollTo({ top: 0, behavior: 'smooth' }); };

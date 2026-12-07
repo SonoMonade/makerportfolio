@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlignCenter,
   AlignLeft,
@@ -14,9 +14,12 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  ActionButtonItem,
   AlignOption,
   AppView,
+  AspectPreset,
   ContentBlock,
+  DividerStyle,
   NewBlockPreset,
   PortfolioData,
 } from '../types/portfolio';
@@ -43,12 +46,22 @@ interface PortfolioStageProps {
   onFocusBlockInCms: (blockIdx: number) => void;
   onOpenProject: (idx: number) => void;
   onOpenInfo: () => void;
+  onNavigateHash: (hash: string) => void;
   onAddNewProject: () => void;
   onOpenLightbox: (src: string) => void;
   onQuickUpload: (req: QuickUploadRequest) => void;
-  onUpdateHomeField: (field: 'eyebrow' | 'headline' | 'intro', value: string) => void;
-  onUpdateBioField: (field: 'title' | 'subtitle' | 'intro', value: string) => void;
+  onUpdateHomeField: (
+    field: 'eyebrow' | 'headline' | 'intro' | 'ctaText' | 'secondaryCtaText',
+    value: string
+  ) => void;
+  onUpdateHomeExtraButton: (btnIdx: number, patch: Partial<ActionButtonItem>) => void;
+  onAddHomeExtraButton: () => void;
+  onUpdateBioField: (
+    field: 'title' | 'subtitle' | 'intro' | 'methodTitle' | 'contactsTitle',
+    value: string
+  ) => void;
   onUpdateBioParagraph: (idx: number, value: string) => void;
+  onUpdateContact: (cIdx: number, field: 'label' | 'value' | 'href', value: string) => void;
   onUpdateCvSectionTitle: (sIdx: number, value: string) => void;
   onUpdateCvItem: (sIdx: number, iIdx: number, field: 'period' | 'role' | 'org', value: string) => void;
   onUpdateOwnerField: (
@@ -78,6 +91,14 @@ interface PortfolioStageProps {
     field: 'heading' | 'text' | 'caption',
     value: string
   ) => void;
+  onUpdateButtonItem: (
+    kind: 'project' | 'page',
+    ownerIdx: number,
+    blockIdx: number,
+    btnIdx: number,
+    patch: Partial<ActionButtonItem>
+  ) => void;
+  onAddButtonToBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => void;
   onSetGridCols: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number, cols: string) => void;
   onDuplicateBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => void;
   onMoveBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number, dir: -1 | 1) => void;
@@ -103,11 +124,116 @@ const TEXT_ALIGN_CLASS: Record<AlignOption, string> = {
   right: 'ml-auto mr-0 text-right',
 };
 
+const FLEX_JUSTIFY_CLASS: Record<AlignOption, string> = {
+  left: 'justify-start',
+  center: 'justify-center',
+  right: 'justify-end',
+};
+
+export function getButtonInlineStyle(
+  variant: ActionButtonItem['variant']
+): React.CSSProperties {
+  if (variant === 'accent') {
+    return {
+      backgroundColor: 'var(--accent-color)',
+      color: 'var(--accent-contrast)',
+      borderColor: 'var(--accent-color)',
+    };
+  }
+  if (variant === 'solid') {
+    return {
+      backgroundColor: 'var(--text-primary)',
+      color: 'var(--bg-color)',
+      borderColor: 'var(--text-primary)',
+    };
+  }
+  if (variant === 'ghost') {
+    return {
+      backgroundColor: 'transparent',
+      color: 'var(--accent-color)',
+      borderColor: 'transparent',
+    };
+  }
+  return {
+    backgroundColor: 'transparent',
+    color: 'var(--text-primary)',
+    borderColor: 'var(--border-color)',
+  };
+}
+
+function getButtonSizeClass(size?: ActionButtonItem['size']): string {
+  if (size === 'sm') return 'px-3 py-1.5 text-[11.5px]';
+  if (size === 'lg') return 'px-5 py-2.5 text-[13.5px]';
+  return 'px-4 py-2 text-[12.5px]';
+}
+
+const ActionButtonRenderer: React.FC<{
+  btn: ActionButtonItem;
+  canEdit: boolean;
+  onCommitLabel: (val: string) => void;
+  onNavigateHash: (hash: string) => void;
+}> = ({ btn, canEdit, onCommitLabel, onNavigateHash }) => {
+  const rawUrl = (btn.url || '').trim();
+  const isHashLink = rawUrl.startsWith('#') && rawUrl.length > 1;
+  const href = isHashLink ? rawUrl : safeUrl(rawUrl) || '#';
+  const style = getButtonInlineStyle(btn.variant || 'accent');
+  const sizeCls = getButtonSizeClass(btn.size);
+  const baseCls = `inline-flex items-center gap-1.5 rounded-[4px] border font-medium transition-opacity hover:opacity-75 whitespace-nowrap ${sizeCls} ${
+    btn.variant === 'ghost' ? 'px-1 underline underline-offset-4' : ''
+  }`;
+
+  if (canEdit) {
+    return (
+      <span
+        className={baseCls}
+        style={style}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <EditableText
+          as="span"
+          value={btn.label || 'Pulsante'}
+          editable={true}
+          onCommit={onCommitLabel}
+        />
+        {btn.symbol ? <span aria-hidden="true">{btn.symbol}</span> : null}
+      </span>
+    );
+  }
+
+  if (isHashLink) {
+    return (
+      <button
+        type="button"
+        onClick={() => onNavigateHash(rawUrl.slice(1))}
+        className={baseCls}
+        style={style}
+      >
+        <span>{btn.label || 'Pulsante'}</span>
+        {btn.symbol ? <span aria-hidden="true">{btn.symbol}</span> : null}
+      </button>
+    );
+  }
+
+  return (
+    <a
+      href={href}
+      target={btn.newTab !== false && !href.startsWith('mailto:') && !href.startsWith('tel:') ? '_blank' : undefined}
+      rel={btn.newTab !== false ? 'noopener noreferrer' : undefined}
+      className={baseCls}
+      style={style}
+    >
+      <span>{btn.label || 'Pulsante'}</span>
+      {btn.symbol ? <span aria-hidden="true">{btn.symbol}</span> : null}
+    </a>
+  );
+};
+
 const MediaFrameVisual: React.FC<{
   imageUrl?: string;
   fallbackSvg?: string;
   alt: string;
   canEdit: boolean;
+  aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: 'cover' | 'contain';
   onQuickUpload: () => void;
@@ -118,6 +244,7 @@ const MediaFrameVisual: React.FC<{
   fallbackSvg,
   alt,
   canEdit,
+  aspect = 'auto',
   maxHeight,
   imgFit = 'cover',
   onQuickUpload,
@@ -126,15 +253,35 @@ const MediaFrameVisual: React.FC<{
 }) => {
   const [imgError, setImgError] = useState(false);
   const cleanUrl = safeUrl(imageUrl);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [cleanUrl]);
+
   const showImage = Boolean(cleanUrl && !imgError);
+  const hasFixedAspect = Boolean(aspect && aspect !== 'auto');
+  const hasMaxH = Boolean(maxHeight && Number(maxHeight) > 0);
+  const isAdaptive = !hasFixedAspect && !hasMaxH;
+
+  const frameStyle: React.CSSProperties = {
+    backgroundColor: 'var(--surface-color)',
+    borderColor: 'var(--border-color)',
+    aspectRatio: hasFixedAspect ? aspect : undefined,
+  };
+
+  const imgStyle: React.CSSProperties = isAdaptive
+    ? { width: '100%', height: 'auto', display: 'block' }
+    : {
+        width: '100%',
+        height: hasMaxH ? `${Number(maxHeight)}px` : '100%',
+        objectFit: imgFit,
+        display: 'block',
+      };
 
   return (
     <div
       className={`group/frame relative w-full overflow-hidden rounded-[4px] border ${className}`}
-      style={{
-        backgroundColor: 'var(--surface-color)',
-        borderColor: 'var(--border-color)',
-      }}
+      style={frameStyle}
     >
       {canEdit && (
         <div className="pointer-events-none absolute right-2.5 top-2.5 z-20 flex gap-1.5 opacity-0 transition-opacity duration-150 group-hover/frame:pointer-events-auto group-hover/frame:opacity-100">
@@ -162,11 +309,8 @@ const MediaFrameVisual: React.FC<{
           onClick={() => {
             if (!canEdit) onOpenLightbox(cleanUrl);
           }}
-          style={{
-            height: maxHeight ? `${Number(maxHeight)}px` : undefined,
-            objectFit: imgFit,
-          }}
-          className={`block w-full transition-transform duration-300 ${
+          style={imgStyle}
+          className={`transition-transform duration-300 ${
             !canEdit ? 'cursor-zoom-in group-hover/frame:scale-[1.008]' : ''
           }`}
         />
@@ -208,18 +352,24 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
   onFocusBlockInCms,
   onOpenProject,
   onOpenInfo,
+  onNavigateHash,
   onAddNewProject,
   onOpenLightbox,
   onQuickUpload,
   onUpdateHomeField,
+  onUpdateHomeExtraButton,
+  onAddHomeExtraButton,
   onUpdateBioField,
   onUpdateBioParagraph,
+  onUpdateContact,
   onUpdateCvSectionTitle,
   onUpdateCvItem,
   onUpdateOwnerField,
   onUpdateBlockField,
   onUpdatePairItem,
   onUpdateGridItem,
+  onUpdateButtonItem,
+  onAddButtonToBlock,
   onSetGridCols,
   onDuplicateBlock,
   onMoveBlock,
@@ -248,25 +398,42 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
         }`}
       >
         {firstProjIdx >= 0 ? (
-          <button
-            type="button"
-            onClick={() => onOpenProject(firstProjIdx)}
-            className="inline-flex items-center rounded-[4px] px-4 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-80 whitespace-nowrap"
-            style={{
-              backgroundColor: 'var(--text-primary)',
-              color: 'var(--bg-color)',
-            }}
-          >
-            {home.ctaText || 'Esplora i progetti →'}
-          </button>
+          canEdit ? (
+            <span
+              className="inline-flex items-center rounded-[4px] px-4 py-2 text-[12.5px] font-medium whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--accent-color)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              <EditableText
+                as="span"
+                value={home.ctaText || 'Esplora i progetti →'}
+                editable={true}
+                onCommit={(v) => onUpdateHomeField('ctaText', v)}
+              />
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenProject(firstProjIdx)}
+              className="inline-flex items-center rounded-[4px] px-4 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-80 whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--accent-color)',
+                color: 'var(--accent-contrast)',
+              }}
+            >
+              {home.ctaText || 'Esplora i progetti →'}
+            </button>
+          )
         ) : isEditorOpen ? (
           <button
             type="button"
             onClick={onAddNewProject}
             className="inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-85 whitespace-nowrap"
             style={{
-              backgroundColor: 'var(--text-primary)',
-              color: 'var(--bg-color)',
+              backgroundColor: 'var(--accent-color)',
+              color: 'var(--accent-contrast)',
             }}
           >
             <Plus className="h-3.5 w-3.5" />
@@ -274,32 +441,72 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
           </button>
         ) : null}
 
-        <button
-          type="button"
-          onClick={onOpenInfo}
-          className="inline-flex items-center rounded-[4px] border px-4 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-70 whitespace-nowrap"
-          style={{
-            borderColor: 'var(--border-color)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          Chi sono &amp; CV
-        </button>
+        {(home.secondaryCtaText !== '' || canEdit) &&
+          (canEdit ? (
+            <span
+              className="inline-flex items-center rounded-[4px] border px-4 py-2 text-[12.5px] font-medium whitespace-nowrap"
+              style={{
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <EditableText
+                as="span"
+                value={home.secondaryCtaText ?? 'Chi sono & CV'}
+                editable={true}
+                onCommit={(v) => onUpdateHomeField('secondaryCtaText', v)}
+              />
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenInfo}
+              className="inline-flex items-center rounded-[4px] border px-4 py-2 text-[12.5px] font-medium transition-opacity hover:opacity-70 whitespace-nowrap"
+              style={{
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {home.secondaryCtaText || 'Chi sono & CV'}
+            </button>
+          ))}
+
+        {(home.extraButtons || []).map((btn, bIdx) => (
+          <ActionButtonRenderer
+            key={btn.id || bIdx}
+            btn={btn}
+            canEdit={canEdit}
+            onCommitLabel={(val) => onUpdateHomeExtraButton(bIdx, { label: val })}
+            onNavigateHash={onNavigateHash}
+          />
+        ))}
+
+        {canEdit && (
+          <button
+            type="button"
+            onClick={onAddHomeExtraButton}
+            title="Aggiungi un nuovo bottone nella Home"
+            className="inline-flex items-center gap-1 rounded-[4px] border border-dashed border-blue-400 px-3 py-1.5 text-[11.5px] font-medium text-blue-600 transition-colors hover:bg-blue-50 whitespace-nowrap"
+          >
+            <Plus className="h-3 w-3" />
+            <span>Bottone</span>
+          </button>
+        )}
       </div>
     );
 
     return (
       <main className="stage-fade mx-auto mb-16 w-full" style={{ maxWidth: 'var(--max-width)' }}>
         {hl === 'wireframe' && (
-          <section className="responsive-split grid grid-cols-1 items-stretch gap-10 py-2 md:grid-cols-[1fr_1.15fr]">
-            <div className="aspect-[4/3] min-h-[280px] w-full">
+          <section className="responsive-split grid grid-cols-1 items-center gap-10 py-2 md:grid-cols-[1fr_1.15fr]">
+            <div className="w-full">
               <MediaFrameVisual
                 imageUrl={home.heroImageUrl}
                 alt={home.headline || 'Copertina Portfolio'}
                 canEdit={canEdit}
+                aspect={home.heroAspect || 'auto'}
                 onQuickUpload={() => onQuickUpload({ kind: 'homeHero' })}
                 onOpenLightbox={onOpenLightbox}
-                className="h-full [&_img]:h-full"
               />
             </div>
 
@@ -411,7 +618,7 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
         <article>
           <div
             className={`responsive-split mb-9 grid grid-cols-1 items-start gap-10 ${
-              showPortrait ? 'md:grid-cols-[1fr_220px]' : ''
+              showPortrait ? 'md:grid-cols-[1fr_240px]' : ''
             }`}
           >
             <header className="max-w-[68ch]">
@@ -441,14 +648,14 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
             </header>
 
             {showPortrait && (
-              <div className="aspect-[3/4] w-full max-w-[240px]">
+              <div className="w-full max-w-[260px]">
                 <MediaFrameVisual
                   imageUrl={bio.portraitUrl}
                   alt={bio.title}
                   canEdit={canEdit}
+                  aspect={bio.portraitAspect || 'auto'}
                   onQuickUpload={() => onQuickUpload({ kind: 'bioPortrait' })}
                   onOpenLightbox={onOpenLightbox}
-                  className="h-full [&_img]:h-full"
                 />
               </div>
             )}
@@ -456,12 +663,14 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
 
           <div className="responsive-split mt-8 grid grid-cols-1 gap-12 md:grid-cols-[1.2fr_1fr]">
             <div>
-              <h2
+              <EditableText
+                as="h2"
+                value={bio.methodTitle || 'Metodo & Pratica'}
+                editable={canEdit}
+                onCommit={(v) => onUpdateBioField('methodTitle', v)}
                 className="mb-4 text-xs font-semibold tracking-wide"
                 style={{ color: 'var(--text-secondary)' }}
-              >
-                Metodo &amp; Pratica
-              </h2>
+              />
               <div className="space-y-4">
                 {(bio.paragraphs || []).map((p, idx) => (
                   <EditableText
@@ -477,12 +686,14 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
             </div>
 
             <div>
-              <h2
+              <EditableText
+                as="h2"
+                value={bio.contactsTitle || 'Contatti & Riferimenti'}
+                editable={canEdit}
+                onCommit={(v) => onUpdateBioField('contactsTitle', v)}
                 className="mb-4 text-xs font-semibold tracking-wide"
                 style={{ color: 'var(--text-secondary)' }}
-              >
-                Contatti &amp; Riferimenti
-              </h2>
+              />
               <ul className="flex flex-col gap-2.5">
                 {(bio.contacts || []).map((c, idx) => {
                   const href = safeUrl(c.href);
@@ -492,13 +703,27 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                       className="flex justify-between gap-4 border-b pb-2"
                       style={{ borderColor: 'var(--border-color)' }}
                     >
-                      <span style={{ color: 'var(--text-secondary)' }}>{c.label}</span>
-                      {href ? (
+                      <EditableText
+                        as="span"
+                        value={c.label}
+                        editable={canEdit}
+                        onCommit={(v) => onUpdateContact(idx, 'label', v)}
+                        style={{ color: 'var(--text-secondary)' }}
+                      />
+                      {canEdit ? (
+                        <EditableText
+                          as="span"
+                          value={c.value}
+                          editable={true}
+                          onCommit={(v) => onUpdateContact(idx, 'value', v)}
+                        />
+                      ) : href ? (
                         <a
                           href={href}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="transition-opacity hover:opacity-60"
+                          style={{ color: 'var(--accent-color)' }}
                         >
                           {c.value}
                         </a>
@@ -583,8 +808,10 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
     { preset: 'grid4', label: '4 Colonne' },
     { preset: 'textImage', label: 'Testo + Foto' },
     { preset: 'text', label: 'Paragrafo Testo' },
+    { preset: 'buttons', label: 'Bottoni / CTA' },
     { preset: 'video', label: 'Video (YT / Vimeo)' },
-    { preset: 'spacer', label: 'Divisore / Spazio' },
+    { preset: 'spacer', label: 'Separatore / Linea' },
+    { preset: 'symbol', label: 'Simbolo ✦' },
     { preset: 'callout', label: 'Box Link' },
   ];
 
@@ -748,6 +975,61 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                       </>
                     )}
 
+                    {(block.type === 'buttons' || block.type === 'spacer') && (
+                      <>
+                        <span className="mx-0.5 text-white/40">|</span>
+                        <button
+                          type="button"
+                          title="Sinistra"
+                          onClick={() => onUpdateBlockField(kind, ownerIdx, bIdx, { align: 'left' })}
+                          className={`rounded p-0.5 hover:bg-white/20 ${
+                            (block.align || (block.type === 'spacer' ? 'center' : 'left')) === 'left'
+                              ? 'bg-white/25'
+                              : ''
+                          }`}
+                        >
+                          <AlignLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Centro"
+                          onClick={() =>
+                            onUpdateBlockField(kind, ownerIdx, bIdx, { align: 'center' })
+                          }
+                          className={`rounded p-0.5 hover:bg-white/20 ${
+                            (block.align || (block.type === 'spacer' ? 'center' : 'left')) ===
+                            'center'
+                              ? 'bg-white/25'
+                              : ''
+                          }`}
+                        >
+                          <AlignCenter className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Destra"
+                          onClick={() =>
+                            onUpdateBlockField(kind, ownerIdx, bIdx, { align: 'right' })
+                          }
+                          className={`rounded p-0.5 hover:bg-white/20 ${
+                            block.align === 'right' ? 'bg-white/25' : ''
+                          }`}
+                        >
+                          <AlignRight className="h-3 w-3" />
+                        </button>
+                        {block.type === 'buttons' && (
+                          <button
+                            type="button"
+                            title="Aggiungi bottone"
+                            onClick={() => onAddButtonToBlock(kind, ownerIdx, bIdx)}
+                            className="ml-0.5 rounded bg-white/20 px-1.5 py-0.5 font-medium hover:bg-white/30"
+                          >
+                            + Bottone
+                          </button>
+                        )}
+                      </>
+                    )}
+
                     {block.type === 'grid' && (
                       <>
                         <span className="mx-0.5 text-white/40">|</span>
@@ -826,6 +1108,7 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                       fallbackSvg={block.svg}
                       alt={block.caption || owner.title}
                       canEdit={canEdit}
+                      aspect={block.aspect || 'auto'}
                       maxHeight={block.maxHeight}
                       imgFit={block.imgFit}
                       onQuickUpload={() =>
@@ -856,14 +1139,9 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                 )}
 
                 {block.type === 'pair' && (
-                  <div
-                    className="responsive-split grid grid-cols-1 gap-6 md:grid-cols-2"
-                    style={{
-                      gridTemplateColumns: undefined,
-                    }}
-                  >
+                  <div className="responsive-split grid grid-cols-1 gap-6 md:grid-cols-2">
                     <div
-                      className="responsive-split col-span-full grid grid-cols-1 gap-6"
+                      className="responsive-split col-span-full grid grid-cols-1 items-start gap-6"
                       style={{
                         gridTemplateColumns:
                           typeof window !== 'undefined' && window.innerWidth >= 768
@@ -878,6 +1156,7 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                             fallbackSvg={item.svg}
                             alt={item.caption || owner.title}
                             canEdit={canEdit}
+                            aspect={item.aspect || 'auto'}
                             maxHeight={item.maxHeight}
                             imgFit={item.imgFit}
                             onQuickUpload={() =>
@@ -956,6 +1235,7 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                               fallbackSvg={col.svg}
                               alt={col.caption || owner.title}
                               canEdit={canEdit}
+                              aspect={col.aspect || 'auto'}
                               maxHeight={col.maxHeight}
                               imgFit={col.imgFit}
                               onQuickUpload={() =>
@@ -999,7 +1279,10 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                       editable={canEdit}
                       onCommit={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { heading: v })}
                       className="mb-2 text-[18px] font-semibold tracking-[-0.015em]"
-                      style={{ fontFamily: 'var(--font-display)' }}
+                      style={{
+                        fontFamily: 'var(--font-display)',
+                        color: block.accentHeading ? 'var(--accent-color)' : undefined,
+                      }}
                     />
                     <EditableText
                       as="p"
@@ -1008,6 +1291,39 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                       onCommit={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { text: v })}
                       className="whitespace-pre-line text-[14.5px] leading-[1.72]"
                     />
+                  </div>
+                )}
+
+                {block.type === 'buttons' && (
+                  <div
+                    className={`flex flex-wrap items-center gap-3 py-1 ${
+                      FLEX_JUSTIFY_CLASS[block.align || 'left']
+                    }`}
+                  >
+                    {(block.items || []).map((btn, btnIdx) => (
+                      <ActionButtonRenderer
+                        key={btn.id || btnIdx}
+                        btn={btn}
+                        canEdit={canEdit}
+                        onCommitLabel={(val) =>
+                          onUpdateButtonItem(kind, ownerIdx, bIdx, btnIdx, { label: val })
+                        }
+                        onNavigateHash={onNavigateHash}
+                      />
+                    ))}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onAddButtonToBlock(kind, ownerIdx, bIdx);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-[4px] border border-dashed border-blue-400 px-3 py-1.5 text-[11.5px] font-medium text-blue-600 transition-colors hover:bg-blue-50 whitespace-nowrap"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>Aggiungi</span>
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -1081,19 +1397,91 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                   </figure>
                 )}
 
-                {block.type === 'spacer' && (
-                  <div
-                    className="flex w-full items-center justify-center"
-                    style={{ height: `${Number(block.height) || 40}px` }}
-                  >
-                    {block.showLine && (
-                      <div
-                        className="h-px w-full"
-                        style={{ backgroundColor: 'var(--border-color)' }}
-                      />
-                    )}
-                  </div>
-                )}
+                {block.type === 'spacer' && (() => {
+                  const styleKind: DividerStyle =
+                    block.lineStyle || (block.showLine ? 'solid' : 'none');
+                  const lineColor = block.useAccentColor
+                    ? 'var(--accent-color)'
+                    : 'var(--border-color)';
+                  const symbolColor = block.useAccentColor
+                    ? 'var(--accent-color)'
+                    : 'var(--text-secondary)';
+                  const align = block.align || 'center';
+
+                  return (
+                    <div
+                      className={`flex w-full items-center ${FLEX_JUSTIFY_CLASS[align]}`}
+                      style={{ minHeight: `${Number(block.height) || 40}px` }}
+                    >
+                      {styleKind === 'solid' && (
+                        <div className="h-px w-full" style={{ backgroundColor: lineColor }} />
+                      )}
+                      {styleKind === 'dashed' && (
+                        <div
+                          className="w-full border-t border-dashed"
+                          style={{ borderColor: lineColor }}
+                        />
+                      )}
+                      {styleKind === 'dotted' && (
+                        <div
+                          className="w-full border-t border-dotted"
+                          style={{ borderColor: lineColor }}
+                        />
+                      )}
+                      {styleKind === 'double' && (
+                        <div
+                          className="h-[4px] w-full border-y"
+                          style={{ borderColor: lineColor }}
+                        />
+                      )}
+                      {styleKind === 'short' && (
+                        <div className="h-[1.5px] w-20" style={{ backgroundColor: lineColor }} />
+                      )}
+                      {styleKind === 'symbol' && (
+                        <div className="flex w-full items-center gap-4">
+                          {block.showLine !== false && align !== 'left' && (
+                            <div
+                              className="h-px flex-1"
+                              style={{ backgroundColor: 'var(--border-color)' }}
+                            />
+                          )}
+                          <div
+                            className="inline-flex items-center gap-2 text-sm tracking-[0.22em]"
+                            style={{ color: symbolColor }}
+                          >
+                            <EditableText
+                              as="span"
+                              value={block.symbol || '✦'}
+                              editable={canEdit}
+                              onCommit={(v) =>
+                                onUpdateBlockField(kind, ownerIdx, bIdx, { symbol: v })
+                              }
+                            />
+                            {(block.label || canEdit) && (
+                              <EditableText
+                                as="span"
+                                value={block.label || ''}
+                                editable={canEdit}
+                                placeholder={canEdit ? 'etichetta opzionale' : ''}
+                                onCommit={(v) =>
+                                  onUpdateBlockField(kind, ownerIdx, bIdx, { label: v })
+                                }
+                                className="text-[11.5px] tracking-normal"
+                                style={{ color: 'var(--text-secondary)' }}
+                              />
+                            )}
+                          </div>
+                          {block.showLine !== false && align !== 'right' && (
+                            <div
+                              className="h-px flex-1"
+                              style={{ backgroundColor: 'var(--border-color)' }}
+                            />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {block.type === 'callout' && (
                   <aside
@@ -1120,18 +1508,38 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                         style={{ color: 'var(--text-secondary)' }}
                       />
                     </div>
-                    <a
-                      href={safeUrl(block.linkUrl) || '#'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center rounded-[4px] border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-70 whitespace-nowrap"
-                      style={{
-                        borderColor: 'var(--text-primary)',
-                        color: 'var(--text-primary)',
-                      }}
-                    >
-                      {block.linkText || 'Apri link ↗'}
-                    </a>
+                    {canEdit ? (
+                      <span
+                        className="inline-flex items-center rounded-[4px] border px-4 py-2 text-xs font-medium whitespace-nowrap"
+                        style={{
+                          borderColor: 'var(--accent-color)',
+                          color: 'var(--accent-color)',
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <EditableText
+                          as="span"
+                          value={block.linkText || 'Apri link ↗'}
+                          editable={true}
+                          onCommit={(v) =>
+                            onUpdateBlockField(kind, ownerIdx, bIdx, { linkText: v })
+                          }
+                        />
+                      </span>
+                    ) : (
+                      <a
+                        href={safeUrl(block.linkUrl) || '#'}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center rounded-[4px] border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-70 whitespace-nowrap"
+                        style={{
+                          borderColor: 'var(--accent-color)',
+                          color: 'var(--accent-color)',
+                        }}
+                      >
+                        {block.linkText || 'Apri link ↗'}
+                      </a>
+                    )}
                   </aside>
                 )}
               </div>
@@ -1155,14 +1563,10 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                   key={btn.preset}
                   type="button"
                   onClick={() => onAddBlock(kind, ownerIdx, btn.preset)}
-                  className="rounded border px-3 py-1.5 text-xs font-medium transition-colors hover:border-blue-600 hover:bg-blue-600 hover:text-white whitespace-nowrap"
-                  style={{
-                    backgroundColor: 'var(--bg-color)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className="rounded border bg-white px-3 py-1.5 text-xs font-medium text-neutral-800 transition-colors hover:border-blue-600 hover:text-blue-600"
+                  style={{ borderColor: '#d4d4d8' }}
                 >
-                  {btn.label}
+                  + {btn.label}
                 </button>
               ))}
             </div>

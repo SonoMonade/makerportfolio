@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Pencil, Plus } from 'lucide-react';
 import {
+  ActionButtonItem,
   AppView,
   CmsTab,
   ContentBlock,
@@ -18,6 +19,7 @@ import {
   compressImageFile,
   createGraphicPlaceholderSvg,
   createNewBlock,
+  resolveThemeColors,
   safeUrl,
   slugify,
 } from './utils/helpers';
@@ -105,7 +107,7 @@ export default function App() {
 
   // Apply dynamic theme CSS custom properties & document title
   useEffect(() => {
-    const pal = THEME_PRESETS[data.theme.colorScheme] || THEME_PRESETS.white;
+    const pal = resolveThemeColors(data.theme, THEME_PRESETS);
     const fnt = FONT_PRESETS[data.theme.fontFamily] || FONT_PRESETS.sans;
     const root = document.documentElement.style;
     root.setProperty('--bg-color', pal.bg);
@@ -113,6 +115,8 @@ export default function App() {
     root.setProperty('--text-primary', pal.text);
     root.setProperty('--text-secondary', pal.secondary);
     root.setProperty('--border-color', pal.border);
+    root.setProperty('--accent-color', pal.accent);
+    root.setProperty('--accent-contrast', pal.accentContrast);
     root.setProperty('--font-sans', fnt.body);
     root.setProperty('--font-display', fnt.display);
     root.setProperty('--max-width', data.theme.maxWidth || '1040px');
@@ -748,6 +752,147 @@ export default function App() {
     showToast('Sezione rimossa');
   };
 
+  // Button helpers (ButtonsBlock & Home extra buttons)
+  const addButtonToBlock = (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => {
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const col = kind === 'page' ? next.customPages : next.projects;
+      const blk = col[ownerIdx]?.blocks[blockIdx];
+      if (blk && blk.type === 'buttons') {
+        blk.items.push({
+          id: `btn-${Date.now().toString(36)}`,
+          label: 'Nuovo Bottone',
+          url: 'https://',
+          variant: blk.items.length === 0 ? 'accent' : 'outline',
+          size: 'md',
+          symbol: '→',
+          newTab: true,
+        });
+      }
+      return next;
+    });
+    showToast('Bottone aggiunto');
+  };
+
+  const updateButtonItem = (
+    kind: 'project' | 'page',
+    ownerIdx: number,
+    blockIdx: number,
+    btnIdx: number,
+    patch: Partial<ActionButtonItem>
+  ) => {
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const col = kind === 'page' ? next.customPages : next.projects;
+      const blk = col[ownerIdx]?.blocks[blockIdx];
+      if (blk && blk.type === 'buttons' && blk.items[btnIdx]) {
+        Object.assign(blk.items[btnIdx], patch);
+      }
+      return next;
+    });
+  };
+
+  const removeButtonFromBlock = (
+    kind: 'project' | 'page',
+    ownerIdx: number,
+    blockIdx: number,
+    btnIdx: number
+  ) => {
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const col = kind === 'page' ? next.customPages : next.projects;
+      const blk = col[ownerIdx]?.blocks[blockIdx];
+      if (blk && blk.type === 'buttons') {
+        blk.items.splice(btnIdx, 1);
+      }
+      return next;
+    });
+  };
+
+  const moveButtonInBlock = (
+    kind: 'project' | 'page',
+    ownerIdx: number,
+    blockIdx: number,
+    btnIdx: number,
+    dir: -1 | 1
+  ) => {
+    const target = btnIdx + dir;
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const col = kind === 'page' ? next.customPages : next.projects;
+      const blk = col[ownerIdx]?.blocks[blockIdx];
+      if (blk && blk.type === 'buttons' && target >= 0 && target < blk.items.length) {
+        [blk.items[btnIdx], blk.items[target]] = [blk.items[target], blk.items[btnIdx]];
+      }
+      return next;
+    });
+  };
+
+  const addHomeExtraButton = () => {
+    commitData((prev) => ({
+      ...prev,
+      home: {
+        ...prev.home,
+        extraButtons: [
+          ...(prev.home.extraButtons || []),
+          {
+            id: `hbtn-${Date.now().toString(36)}`,
+            label: 'Contattami',
+            url: 'mailto:Info@sonomonade.org',
+            variant: 'outline',
+            size: 'md',
+            symbol: '↗',
+            newTab: true,
+          },
+        ],
+      },
+    }));
+    showToast('Bottone aggiunto alla Home');
+  };
+
+  const updateHomeExtraButton = (btnIdx: number, patch: Partial<ActionButtonItem>) => {
+    commitData((prev) => ({
+      ...prev,
+      home: {
+        ...prev.home,
+        extraButtons: (prev.home.extraButtons || []).map((b, i) =>
+          i === btnIdx ? { ...b, ...patch } : b
+        ),
+      },
+    }));
+  };
+
+  const removeHomeExtraButton = (btnIdx: number) => {
+    commitData((prev) => ({
+      ...prev,
+      home: {
+        ...prev.home,
+        extraButtons: (prev.home.extraButtons || []).filter((_, i) => i !== btnIdx),
+      },
+    }));
+  };
+
+  const navigateByHash = (slug: string) => {
+    const clean = slug.replace(/^#/, '').trim();
+    if (!clean || clean === 'home') {
+      openHomeView();
+      return;
+    }
+    if (clean === 'info') {
+      openInfoView();
+      return;
+    }
+    const pgIdx = data.customPages.findIndex((p) => p.id === clean);
+    if (pgIdx >= 0) {
+      openCustomPage(pgIdx);
+      return;
+    }
+    const prIdx = data.projects.findIndex((p) => p.id === clean);
+    if (prIdx >= 0) {
+      openProject(prIdx);
+    }
+  };
+
   // Drive Folder Connect / Reconnect / Disconnect
   const handleConnectDrive = async () => {
     if (!canUseFileSystemAccess()) {
@@ -916,15 +1061,26 @@ export default function App() {
             borderColor: 'var(--text-primary)',
           }}
         >
-          <button
-            type="button"
-            onClick={openHomeView}
-            title="Torna alla Home"
-            className="text-[15px] font-bold tracking-[-0.015em] transition-opacity hover:opacity-65 whitespace-nowrap shrink-0"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {data.siteTitle}
-          </button>
+          {canEdit ? (
+            <EditableText
+              as="span"
+              value={data.siteTitle}
+              editable={true}
+              onCommit={(val) => commitData((prev) => ({ ...prev, siteTitle: val }))}
+              className="text-[15px] font-bold tracking-[-0.015em] whitespace-nowrap shrink-0"
+              style={{ fontFamily: 'var(--font-display)' }}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={openHomeView}
+              title="Torna alla Home"
+              className="text-[15px] font-bold tracking-[-0.015em] transition-opacity hover:opacity-65 whitespace-nowrap shrink-0"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              {data.siteTitle}
+            </button>
+          )}
 
           <nav
             aria-label="Navigazione principale"
@@ -978,7 +1134,7 @@ export default function App() {
                     isActive ? 'font-semibold underline underline-offset-[6px]' : ''
                   }`}
                   style={{
-                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                    color: isActive ? 'var(--accent-color)' : 'var(--text-secondary)',
                   }}
                 >
                   {item.label}
@@ -1024,12 +1180,15 @@ export default function App() {
           }}
           onOpenProject={openProject}
           onOpenInfo={openInfoView}
+          onNavigateHash={navigateByHash}
           onAddNewProject={addNewProject}
           onOpenLightbox={handleOpenLightbox}
           onQuickUpload={triggerQuickUpload}
           onUpdateHomeField={(field, val) =>
             commitData((prev) => ({ ...prev, home: { ...prev.home, [field]: val } }))
           }
+          onUpdateHomeExtraButton={updateHomeExtraButton}
+          onAddHomeExtraButton={addHomeExtraButton}
           onUpdateBioField={(field, val) =>
             commitData((prev) => ({ ...prev, bio: { ...prev.bio, [field]: val } }))
           }
@@ -1039,6 +1198,17 @@ export default function App() {
               paragraphs[idx] = val;
               return { ...prev, bio: { ...prev.bio, paragraphs } };
             })
+          }
+          onUpdateContact={(cIdx, field, val) =>
+            commitData((prev) => ({
+              ...prev,
+              bio: {
+                ...prev.bio,
+                contacts: prev.bio.contacts.map((c, i) =>
+                  i === cIdx ? { ...c, [field]: val } : c
+                ),
+              },
+            }))
           }
           onUpdateCvSectionTitle={(sIdx, val) =>
             commitData((prev) => {
@@ -1102,6 +1272,8 @@ export default function App() {
               return next;
             })
           }
+          onUpdateButtonItem={updateButtonItem}
+          onAddButtonToBlock={addButtonToBlock}
           onSetGridCols={setGridCols}
           onDuplicateBlock={duplicateBlock}
           onMoveBlock={moveBlock}
@@ -1118,20 +1290,30 @@ export default function App() {
           style={{ maxWidth: 'var(--max-width)', borderColor: 'var(--border-color)' }}
         >
           <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {activeTag
-                ? `Filtro: "${activeTag}" (${filteredProjects.length} ${
-                    filteredProjects.length === 1 ? 'progetto' : 'progetti'
-                  })`
-                : visibleProjects.length === 0
-                ? 'Progetti (0)'
-                : `Tutti i progetti (${visibleProjects.length})`}
+            <span className="inline-flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+              {activeTag ? (
+                <>
+                  Filtro: &ldquo;{activeTag}&rdquo; ({filteredProjects.length}{' '}
+                  {filteredProjects.length === 1 ? 'progetto' : 'progetti'})
+                </>
+              ) : (
+                <>
+                  <EditableText
+                    as="span"
+                    value={data.indexTitle || 'Progetti'}
+                    editable={canEdit}
+                    onCommit={(val) => commitData((prev) => ({ ...prev, indexTitle: val }))}
+                  />
+                  <span>({visibleProjects.length})</span>
+                </>
+              )}
             </span>
             {activeTag && (
               <button
                 type="button"
                 onClick={() => setActiveTag(null)}
                 className="text-xs underline underline-offset-4 transition-opacity hover:opacity-65"
+                style={{ color: 'var(--accent-color)' }}
               >
                 Mostra tutti
               </button>
@@ -1143,15 +1325,25 @@ export default function App() {
               className="flex flex-col items-center gap-3.5 rounded-[4px] border border-dashed px-6 py-12 text-center"
               style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
             >
-              <p className="text-[13.5px]">
-                Nessun progetto ancora inserito nel portfolio. Aggiungi i tuoi lavori dal
-                gestionale.
-              </p>
+              <EditableText
+                as="p"
+                value={
+                  data.indexEmptyText ||
+                  'Nessun progetto ancora inserito nel portfolio. Aggiungi i tuoi lavori dal gestionale.'
+                }
+                editable={canEdit}
+                onCommit={(val) => commitData((prev) => ({ ...prev, indexEmptyText: val }))}
+                className="text-[13.5px]"
+              />
               {editorOpen && (
                 <button
                   type="button"
                   onClick={addNewProject}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-blue-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-700"
+                  className="inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-xs font-medium transition-opacity hover:opacity-85"
+                  style={{
+                    backgroundColor: 'var(--accent-color)',
+                    color: 'var(--accent-contrast)',
+                  }}
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Crea il primo progetto</span>
@@ -1159,11 +1351,13 @@ export default function App() {
               )}
             </div>
           ) : (
-            <div className={`responsive-index-grid grid ${gridLayoutClass}`}>
+            <div className={`responsive-index-grid grid items-start ${gridLayoutClass}`}>
               {filteredProjects.map(({ proj, origIdx }) => {
                 const isCurrent = view === 'project' && projectIndex === origIdx;
                 const isList = data.theme.gridLayout === 'list';
                 const thumbUrl = safeUrl(proj.thumbUrl);
+                const thumbAspect = data.theme.thumbAspect || 'auto';
+                const hasFixedThumbAspect = thumbAspect !== 'auto';
 
                 return (
                   <div
@@ -1175,22 +1369,23 @@ export default function App() {
                     }`}
                     style={isList ? { borderColor: 'var(--border-color)' } : undefined}
                   >
-                    <button
-                      type="button"
-                      onClick={() => openProject(origIdx)}
-                      aria-label={`Apri progetto ${proj.title}`}
+                    <div
                       className={`text-left ${
                         isList ? 'flex items-center gap-4' : 'flex flex-col gap-2.5'
                       }`}
                     >
-                      <div
+                      <button
+                        type="button"
+                        onClick={() => openProject(origIdx)}
+                        aria-label={`Apri progetto ${proj.title}`}
                         className={`overflow-hidden rounded-[3px] border transition-transform duration-200 group-hover:-translate-y-0.5 ${
-                          isList ? 'w-24 shrink-0 aspect-[280/188]' : 'w-full aspect-[280/188]'
+                          isList ? 'w-24 shrink-0' : 'w-full'
                         }`}
                         style={{
                           backgroundColor: 'var(--surface-color)',
-                          borderColor: isCurrent ? 'var(--text-primary)' : 'var(--border-color)',
+                          borderColor: isCurrent ? 'var(--accent-color)' : 'var(--border-color)',
                           borderWidth: isCurrent ? '1.5px' : '1px',
+                          aspectRatio: hasFixedThumbAspect ? thumbAspect : undefined,
                         }}
                       >
                         {thumbUrl ? (
@@ -1199,26 +1394,56 @@ export default function App() {
                             alt={proj.title}
                             loading="lazy"
                             referrerPolicy="no-referrer"
-                            className="block h-full w-full object-cover"
+                            className={
+                              hasFixedThumbAspect
+                                ? 'block h-full w-full object-cover'
+                                : 'block h-auto w-full'
+                            }
                           />
                         ) : proj.thumbSvg ? (
                           <div
-                            className="h-full w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full [&_svg]:object-cover"
+                            className="w-full [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
                             dangerouslySetInnerHTML={{ __html: proj.thumbSvg }}
                           />
                         ) : null}
-                      </div>
+                      </button>
 
                       <div className="text-[13.5px] font-semibold leading-snug">
-                        {isCurrent && <span className="mr-1">•</span>}
-                        {proj.title}
+                        {isCurrent && (
+                          <span className="mr-1" style={{ color: 'var(--accent-color)' }}>
+                            •
+                          </span>
+                        )}
+                        {canEdit ? (
+                          <EditableText
+                            as="span"
+                            value={proj.title}
+                            editable={true}
+                            onCommit={(val) =>
+                              commitData((prev) => ({
+                                ...prev,
+                                projects: prev.projects.map((p, i) =>
+                                  i === origIdx ? { ...p, title: val } : p
+                                ),
+                              }))
+                            }
+                          />
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openProject(origIdx)}
+                            className="text-left transition-opacity hover:opacity-65"
+                          >
+                            {proj.title}
+                          </button>
+                        )}
                         {editorOpen && proj.status === 'draft' && (
                           <span className="ml-1.5 text-[11px] font-medium text-amber-700">
                             · Bozza
                           </span>
                         )}
                       </div>
-                    </button>
+                    </div>
 
                     {(proj.tags || []).length > 0 && (
                       <div
@@ -1234,7 +1459,7 @@ export default function App() {
                                 activeTag === tag ? 'font-semibold underline' : ''
                               }`}
                               style={
-                                activeTag === tag ? { color: 'var(--text-primary)' } : undefined
+                                activeTag === tag ? { color: 'var(--accent-color)' } : undefined
                               }
                             >
                               {tag}
@@ -1265,10 +1490,14 @@ export default function App() {
           }}
         >
           <div
-            className="group/fimg relative aspect-[16/10] w-full overflow-hidden rounded-[3px] border"
+            className="group/fimg relative w-full overflow-hidden rounded-[3px] border"
             style={{
               backgroundColor: 'var(--surface-color)',
               borderColor: 'var(--border-color)',
+              aspectRatio:
+                data.footerImageAspect && data.footerImageAspect !== 'auto'
+                  ? data.footerImageAspect
+                  : undefined,
             }}
           >
             {canEdit && (
@@ -1287,11 +1516,15 @@ export default function App() {
                 alt={data.siteTitle}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="block h-full w-full object-cover"
+                className={
+                  data.footerImageAspect && data.footerImageAspect !== 'auto'
+                    ? 'block h-full w-full object-cover'
+                    : 'block h-auto w-full'
+                }
               />
             ) : (
               <div
-                className="h-full w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full"
+                className="w-full [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
                 dangerouslySetInnerHTML={{
                   __html: createGraphicPlaceholderSvg(
                     '#f2f2f0',
@@ -1482,6 +1715,13 @@ export default function App() {
           });
         }}
         onSetGridCols={setGridCols}
+        onAddButtonToBlock={addButtonToBlock}
+        onUpdateButtonItem={updateButtonItem}
+        onRemoveButtonFromBlock={removeButtonFromBlock}
+        onMoveButtonInBlock={moveButtonInBlock}
+        onAddHomeExtraButton={addHomeExtraButton}
+        onUpdateHomeExtraButton={updateHomeExtraButton}
+        onRemoveHomeExtraButton={removeHomeExtraButton}
         onAddMenuItem={(type: MenuItemType) => {
           commitData((prev) => {
             const nextMenu = [...prev.menu];
@@ -1710,7 +1950,7 @@ export default function App() {
         onSyncDriveNow={() => void runDriveSync(data)}
         onDisconnectDrive={() => void handleDisconnectDrive()}
         onExportZip={() => void handleExportZip()}
-        onExportSingleHtml={handleExportSingleHtml}
+        onExportSingleHtml={() => void handleExportSingleHtml()}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
         onResetDefaults={handleResetDefaults}

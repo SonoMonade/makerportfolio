@@ -3,11 +3,15 @@ export type FontFamilyPreset = 'sans' | 'serif' | 'mono';
 export type GridLayoutPreset = 'cols-4' | 'cols-3' | 'cols-2' | 'list';
 export type HomeLayoutPreset = 'wireframe' | 'left' | 'center' | 'split';
 export type MaxWidthPreset = '880px' | '1040px' | '1280px';
+export type AspectPreset = 'auto' | '16/9' | '4/3' | '1/1' | '3/4';
 
 export type MenuItemType = 'home' | 'info' | 'page' | 'project' | 'tag' | 'url' | 'next';
 export type PublishStatus = 'published' | 'draft';
 export type AlignOption = 'left' | 'center' | 'right';
 export type ImageFitOption = 'cover' | 'contain';
+export type DividerStyle = 'none' | 'solid' | 'dashed' | 'dotted' | 'double' | 'short' | 'symbol';
+export type ButtonVariant = 'accent' | 'solid' | 'outline' | 'ghost';
+export type ButtonSize = 'sm' | 'md' | 'lg';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 export type CmsTab = 'projects' | 'pages' | 'menu' | 'bio' | 'style' | 'export';
 export type AppView = 'home' | 'info' | 'project' | 'page';
@@ -21,10 +25,14 @@ export type DriveSyncStatus =
 
 export interface ThemeSettings {
   colorScheme: ColorScheme;
+  accentColor: string;
+  customBgColor?: string;
+  customTextColor?: string;
   fontFamily: FontFamilyPreset;
   gridLayout: GridLayoutPreset;
   homeLayout: HomeLayoutPreset;
   maxWidth: MaxWidthPreset;
+  thumbAspect?: AspectPreset;
 }
 
 export interface MenuItem {
@@ -36,12 +44,25 @@ export interface MenuItem {
   newTab: boolean;
 }
 
+export interface ActionButtonItem {
+  id: string;
+  label: string;
+  url: string;
+  variant: ButtonVariant;
+  size?: ButtonSize;
+  symbol?: string;
+  newTab?: boolean;
+}
+
 export interface HomeData {
   eyebrow: string;
   headline: string;
   intro: string;
   ctaText: string;
+  secondaryCtaText?: string;
   heroImageUrl: string;
+  heroAspect?: AspectPreset;
+  extraButtons?: ActionButtonItem[];
 }
 
 export interface CvItem {
@@ -66,7 +87,10 @@ export interface BioData {
   subtitle: string;
   showPortrait: boolean;
   portraitUrl: string;
+  portraitAspect?: AspectPreset;
   intro: string;
+  methodTitle?: string;
+  contactsTitle?: string;
   paragraphs: string[];
   cvSections: CvSection[];
   contacts: ContactItem[];
@@ -76,6 +100,7 @@ export interface SingleBlock {
   type: 'single';
   width: string;
   align: AlignOption;
+  aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
   caption: string;
@@ -86,6 +111,7 @@ export interface SingleBlock {
 export interface PairColumnItem {
   caption: string;
   imageUrl: string;
+  aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
   svg?: string;
@@ -101,6 +127,7 @@ export interface GridColumnItem {
   kind: 'image' | 'text';
   caption?: string;
   imageUrl?: string;
+  aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
   svg?: string;
@@ -121,6 +148,7 @@ export interface TextBlock {
   align: AlignOption;
   heading: string;
   text: string;
+  accentHeading?: boolean;
 }
 
 export interface VideoBlock {
@@ -135,6 +163,17 @@ export interface SpacerBlock {
   type: 'spacer';
   height: number;
   showLine: boolean;
+  lineStyle?: DividerStyle;
+  symbol?: string;
+  label?: string;
+  align?: AlignOption;
+  useAccentColor?: boolean;
+}
+
+export interface ButtonsBlock {
+  type: 'buttons';
+  align: AlignOption;
+  items: ActionButtonItem[];
 }
 
 export interface CalloutBlock {
@@ -152,6 +191,7 @@ export type ContentBlock =
   | TextBlock
   | VideoBlock
   | SpacerBlock
+  | ButtonsBlock
   | CalloutBlock;
 
 export type NewBlockPreset =
@@ -161,8 +201,10 @@ export type NewBlockPreset =
   | 'grid4'
   | 'textImage'
   | 'text'
+  | 'buttons'
   | 'video'
   | 'spacer'
+  | 'symbol'
   | 'callout';
 
 export interface ProjectItem {
@@ -190,9 +232,12 @@ export interface PortfolioData {
   siteTitle: string;
   siteSubtitle: string;
   siteDescription: string;
+  indexTitle?: string;
+  indexEmptyText?: string;
   footerCopy: string;
   footerNote: string;
   footerImageUrl: string;
+  footerImageAspect?: AspectPreset;
   theme: ThemeSettings;
   menu: MenuItem[];
   home: HomeData;
@@ -245,6 +290,37 @@ export const THEME_PRESETS: Record<ColorScheme, ThemePalette> = {
   },
 };
 
+export const ACCENT_SWATCHES: Array<{ label: string; hex: string }> = [
+  { label: 'Inchiostro', hex: '#111111' },
+  { label: 'Cobalto', hex: '#2563eb' },
+  { label: 'Cinabro', hex: '#dc2626' },
+  { label: 'Terracotta', hex: '#c2410c' },
+  { label: 'Ocra', hex: '#b45309' },
+  { label: 'Bosco', hex: '#15803d' },
+  { label: 'Petrolio', hex: '#0f766e' },
+  { label: 'Prugna', hex: '#6d28d9' },
+];
+
+export const EDITORIAL_SYMBOLS: string[] = [
+  '✦',
+  '✳',
+  '◆',
+  '◇',
+  '○',
+  '●',
+  '§',
+  '❖',
+  '※',
+  '• • •',
+  '★',
+  '∞',
+  '→',
+  '↗',
+  '↓',
+  '×',
+  '—',
+];
+
 export const FONT_PRESETS: Record<FontFamilyPreset, { label: string; body: string; display: string }> = {
   sans: {
     label: 'Minimal Sans (Plus Jakarta / DM Sans)',
@@ -272,15 +348,22 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
   siteSubtitle: 'Visual & Graphic Design',
   siteDescription:
     'Portfolio di Graphic Design, Grafica di Pubblica Utilità, Fotografia e Pubblicazioni.',
+  indexTitle: 'Progetti',
+  indexEmptyText: 'Nessun progetto pubblicato ancora.',
   footerCopy: '© Gloria Angelini — Visual & Graphic Design',
   footerNote: 'Roma, Italia — Info@sonomonade.org',
   footerImageUrl: DEFAULT_FOOTER_IMAGE,
+  footerImageAspect: 'auto',
   theme: {
     colorScheme: 'white',
+    accentColor: '#111111',
+    customBgColor: '',
+    customTextColor: '',
     fontFamily: 'sans',
     gridLayout: 'cols-4',
     homeLayout: 'wireframe',
     maxWidth: '1040px',
+    thumbAspect: 'auto',
   },
   menu: [
     { id: 'm-home', label: 'Home', type: 'home', target: '', visible: true, newTab: false },
@@ -294,15 +377,21 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     intro:
       'Spazio editoriale dedicato a sistemi di comunicazione chiari, identità visive culturali e pubblicazioni indipendenti. Apri il gestionale per personalizzare testi, menu e aggiungere i tuoi progetti.',
     ctaText: 'Esplora i progetti →',
+    secondaryCtaText: 'Chi sono & CV',
     heroImageUrl: DEFAULT_HERO_IMAGE,
+    heroAspect: 'auto',
+    extraButtons: [],
   },
   bio: {
     title: 'Chi sono & Approccio Progettuale',
     subtitle: 'Visual & Graphic Designer — Roma',
     showPortrait: true,
     portraitUrl: DEFAULT_BIO_IMAGE,
+    portraitAspect: 'auto',
     intro:
       'Sono una progettista grafica con sede a Roma. Il mio lavoro si concentra sulla grafica di pubblica utilità, il design editoriale, l’identità visiva per istituzioni culturali e la ricerca fotografica contemporanea.',
+    methodTitle: 'Metodo & Pratica',
+    contactsTitle: 'Contatti & Riferimenti',
     paragraphs: [
       'Credo in una progettazione chiara, responsabile ed essenziale, in cui la tipografia e la griglia diventano strumenti di comprensione e accessibilità per il pubblico.',
       'Collaboro con enti pubblici, associazioni civiche, case editrici e studi di architettura curando ogni fase del progetto: dal concept visivo alla produzione esecutiva.',

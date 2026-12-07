@@ -6,6 +6,8 @@
   --text-primary: #111111;
   --text-secondary: #686868;
   --border-color: #e5e5e5;
+  --accent-color: #111111;
+  --accent-contrast: #ffffff;
   --el-blue: #2563eb;
   --max-width: 1040px;
   --font-sans: "Plus Jakarta Sans", "DM Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -58,6 +60,12 @@ body {
 .editor-editable:focus {
   outline: 1.5px solid var(--el-blue);
   background-color: var(--bg-color);
+}
+
+.editor-editable:empty::before {
+  content: attr(data-placeholder);
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 /* Responsive preview overrides inside simulated mobile canvas */
