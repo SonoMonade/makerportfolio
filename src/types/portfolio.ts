@@ -263,9 +263,9 @@ export const FONT_PRESETS: Record<FontFamilyPreset, { label: string; body: strin
   },
 };
 
-export const DEFAULT_HERO_IMAGE = '/src/assets/images/hero_editorial_spread_1796640880532.jpg';
-export const DEFAULT_BIO_IMAGE = '/src/assets/images/bio_studio_still_life_1796640881507.jpg';
-export const DEFAULT_FOOTER_IMAGE = '/src/assets/images/footer_colophon_print_1796640881272.jpg';
+export const DEFAULT_HERO_IMAGE = './src/assets/images/hero_editorial_spread_1796640880532.jpg';
+export const DEFAULT_BIO_IMAGE = './src/assets/images/bio_studio_still_life_1796640881507.jpg';
+export const DEFAULT_FOOTER_IMAGE = './src/assets/images/footer_colophon_print_1796640881272.jpg';
 
 export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
   siteTitle: 'Gloria Angelini',

@@ -58,6 +58,11 @@ export function openPortfolioDB(): Promise<IDBDatabase> {
   });
 }
 
+function normalizeAssetPath(url: string | undefined): string {
+  if (!url) return '';
+  return url.startsWith('/src/assets/images/') ? `.${url}` : url;
+}
+
 export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefined): PortfolioData {
   const base: PortfolioData = JSON.parse(JSON.stringify(DEFAULT_PORTFOLIO_DATA));
   if (!raw || typeof raw !== 'object') return base;
@@ -65,11 +70,17 @@ export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefin
   const merged: PortfolioData = {
     ...base,
     ...raw,
+    footerImageUrl: normalizeAssetPath(raw.footerImageUrl ?? base.footerImageUrl),
     theme: { ...base.theme, ...(raw.theme || {}) },
-    home: { ...base.home, ...(raw.home || {}) },
+    home: {
+      ...base.home,
+      ...(raw.home || {}),
+      heroImageUrl: normalizeAssetPath(raw.home?.heroImageUrl ?? base.home.heroImageUrl),
+    },
     bio: {
       ...base.bio,
       ...(raw.bio || {}),
+      portraitUrl: normalizeAssetPath(raw.bio?.portraitUrl ?? base.bio.portraitUrl),
       paragraphs: Array.isArray(raw.bio?.paragraphs) ? raw.bio.paragraphs : base.bio.paragraphs,
       contacts: Array.isArray(raw.bio?.contacts) ? raw.bio.contacts : base.bio.contacts,
       cvSections: Array.isArray(raw.bio?.cvSections) ? raw.bio.cvSections : base.bio.cvSections,

@@ -1966,24 +1966,32 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
               <div className="flex flex-col gap-2.5 rounded-md border border-blue-200 bg-blue-50/70 p-3.5">
                 <div className="text-xs font-semibold text-neutral-900">
-                  1. Esporta Pacchetto ZIP Pubblico
+                  1. Pubblica su GitHub Pages — File Unico (più veloce)
                 </div>
                 <p className="text-[11.5px] leading-relaxed text-neutral-600">
-                  Estrae le immagini in <code>assets/</code> e genera un <code>index.html</code>{' '}
-                  pulito (senza editor e senza bozze), pronto da pubblicare su GitHub Pages o
-                  hosting.
+                  Scarica un unico <code>index.html</code> pubblico con tutte le immagini già
+                  incorporate (senza editor e senza bozze). Su GitHub fai{' '}
+                  <strong>Add file → Upload files</strong>, carica <code>index.html</code> e attiva{' '}
+                  <strong>Settings → Pages → Branch: main</strong>.
                 </p>
-                <button type="button" onClick={props.onExportZip} className={btnPrimaryCls}>
+                <button type="button" onClick={props.onExportSingleHtml} className={btnPrimaryCls}>
                   <Download className="h-3.5 w-3.5" />
-                  <span>Scarica portfolio-sito.zip</span>
+                  <span>Scarica index.html tutto-incluso</span>
                 </button>
               </div>
 
-              <div className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xs font-semibold">2. Esporta File Singolo (.html)</div>
-                <button type="button" onClick={props.onExportSingleHtml} className={btnCls}>
+              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+                <div className="text-xs font-semibold text-neutral-900">
+                  2. Pacchetto ZIP con cartella assets/
+                </div>
+                <p className="text-[11.5px] leading-relaxed text-neutral-600">
+                  Ideale se hai molte foto: decomprimi lo ZIP e carica insieme{' '}
+                  <code>index.html</code>, la cartella <code>assets/</code> e <code>.nojekyll</code>{' '}
+                  nel repository GitHub.
+                </p>
+                <button type="button" onClick={props.onExportZip} className={btnCls}>
                   <Download className="h-3.5 w-3.5" />
-                  <span>Scarica index.html singolo</span>
+                  <span>Scarica portfolio-sito.zip</span>
                 </button>
               </div>
 

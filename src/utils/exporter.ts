@@ -426,8 +426,8 @@ export async function buildProductionBundle(data: PortfolioData): Promise<{
       return relPath;
     }
 
-    // Also bundle local /src/assets/images/... editorial defaults into assets/ so exported ZIP is 100% portable!
-    if (url.startsWith('/src/assets/images/')) {
+    // Also bundle local src/assets/images/... editorial defaults into assets/ so exported ZIP is 100% portable!
+    if (url.startsWith('/src/assets/images/') || url.startsWith('./src/assets/images/')) {
       try {
         const res = await fetch(url);
         if (res.ok) {
@@ -501,6 +501,74 @@ export async function buildProductionBundle(data: PortfolioData): Promise<{
     assetFiles,
     cleanHtml: buildExportableHtmlString(clonedData),
   };
+}
+
+async function fetchLocalAssetAsDataUrl(url: string | undefined): Promise<string> {
+  if (!url || typeof url !== 'string') return '';
+  if (!url.startsWith('/src/assets/images/') && !url.startsWith('./src/assets/images/')) {
+    return url;
+  }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return url;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : url);
+      reader.onerror = () => resolve(url);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return url;
+  }
+}
+
+export async function buildStandaloneSingleHtml(data: PortfolioData): Promise<string> {
+  const cloned: PortfolioData = JSON.parse(JSON.stringify(data));
+  const cache = new Map<string, string>();
+  const inlineIfLocal = async (url: string | undefined): Promise<string> => {
+    if (!url) return '';
+    if (cache.has(url)) return cache.get(url)!;
+    const resolved = await fetchLocalAssetAsDataUrl(url);
+    cache.set(url, resolved);
+    return resolved;
+  };
+
+  if (cloned.home?.heroImageUrl) {
+    cloned.home.heroImageUrl = await inlineIfLocal(cloned.home.heroImageUrl);
+  }
+  if (cloned.bio?.portraitUrl) {
+    cloned.bio.portraitUrl = await inlineIfLocal(cloned.bio.portraitUrl);
+  }
+  if (cloned.footerImageUrl) {
+    cloned.footerImageUrl = await inlineIfLocal(cloned.footerImageUrl);
+  }
+
+  const processBlocks = async (blocks: PortfolioData['projects'][number]['blocks']) => {
+    for (const b of blocks || []) {
+      if (b.type === 'single' && b.imageUrl) {
+        b.imageUrl = await inlineIfLocal(b.imageUrl);
+      } else if (b.type === 'pair') {
+        for (const it of b.items || []) {
+          if (it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
+        }
+      } else if (b.type === 'grid') {
+        for (const it of b.items || []) {
+          if (it.kind === 'image' && it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
+        }
+      }
+    }
+  };
+
+  for (const proj of cloned.projects || []) {
+    if (proj.thumbUrl) proj.thumbUrl = await inlineIfLocal(proj.thumbUrl);
+    await processBlocks(proj.blocks);
+  }
+  for (const pg of cloned.customPages || []) {
+    await processBlocks(pg.blocks);
+  }
+
+  return buildExportableHtmlString(cloned);
 }
 
 export async function syncBundleToDriveFolder(

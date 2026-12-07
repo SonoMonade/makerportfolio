@@ -33,8 +33,8 @@ import {
   STORAGE_KEY,
 } from './utils/storage';
 import {
-  buildExportableHtmlString,
   buildProductionBundle,
+  buildStandaloneSingleHtml,
   buildZipArchive,
   downloadBlob,
   syncBundleToDriveFolder,
@@ -806,18 +806,17 @@ export default function App() {
     const { assetFiles, cleanHtml } = await buildProductionBundle(data);
     const zipFiles = [
       { name: 'index.html', content: cleanHtml },
+      { name: '.nojekyll', content: '' },
       ...assetFiles.map((af) => ({ name: af.relPath, content: af.bytes })),
     ];
     downloadBlob(buildZipArchive(zipFiles), 'portfolio-sito.zip');
-    showToast(`ZIP esportato (${assetFiles.length} file in assets/)`);
+    showToast(`ZIP esportato (${assetFiles.length} file in assets/ + .nojekyll)`);
   };
 
-  const handleExportSingleHtml = () => {
-    downloadBlob(
-      new Blob([buildExportableHtmlString(data)], { type: 'text/html;charset=utf-8' }),
-      'index.html'
-    );
-    showToast('index.html singolo esportato');
+  const handleExportSingleHtml = async () => {
+    const html = await buildStandaloneSingleHtml(data);
+    downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), 'index.html');
+    showToast('index.html autonomo esportato (pronto per GitHub Pages)');
   };
 
   const handleExportJson = () => {
