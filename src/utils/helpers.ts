@@ -151,6 +151,9 @@ export function collectMediaLibrary(data: PortfolioData): MediaLibraryEntry[] {
 
   const scanBlocks = (owner: string, blocks: ContentBlock[]) => {
     (blocks || []).forEach((b) => {
+      if (b.style?.background?.type === 'image' && b.style.background.imageUrl) {
+        add(b.style.background.imageUrl, `${owner} (Sfondo)`);
+      }
       if (b.type === 'single') {
         add(b.imageUrl, b.caption || owner);
       } else if (b.type === 'pair') {
@@ -159,6 +162,8 @@ export function collectMediaLibrary(data: PortfolioData): MediaLibraryEntry[] {
         (b.items || []).forEach((it) => {
           if (it.kind === 'image') add(it.imageUrl, it.caption || owner);
         });
+      } else if (b.type === 'gallery') {
+        (b.items || []).forEach((it) => add(it.imageUrl, it.caption || owner));
       }
     });
   };
@@ -176,12 +181,13 @@ export function collectMediaLibrary(data: PortfolioData): MediaLibraryEntry[] {
 }
 
 export function shiftAlignHorizontal(
-  current: 'left' | 'center' | 'right' | undefined,
+  current: 'left' | 'center' | 'right' | 'justify' | undefined,
   dir: -1 | 1,
   fallback: 'left' | 'center' | 'right' = 'left'
 ): 'left' | 'center' | 'right' {
   const order: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right'];
-  const idx = order.indexOf(current || fallback);
+  const normalized = current === 'justify' ? 'left' : current || fallback;
+  const idx = order.indexOf(normalized);
   const nextIdx = Math.max(0, Math.min(order.length - 1, idx + dir));
   return order[nextIdx];
 }
@@ -289,7 +295,18 @@ export function resolveThemeColors(
 }
 
 export function createNewBlock(type: NewBlockPreset): ContentBlock {
+  const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   switch (type) {
+    case 'heading':
+      return {
+        type: 'heading',
+        tag: 'h2',
+        text: 'Nuovo Titolo di Sezione',
+        align: 'left',
+        width: '100%',
+        linkUrl: '',
+        useAccentColor: false,
+      };
     case 'single':
       return {
         type: 'single',
@@ -383,7 +400,9 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         width: '68ch',
         align: 'left',
         heading: 'Titolo Paragrafo',
-        text: 'Clicca sul testo nella pagina per modificarlo direttamente.',
+        text: 'Clicca sul testo nella pagina per modificarlo direttamente o usa gli strumenti di formattazione a destra.',
+        richHtml:
+          '<p>Clicca sul testo nella pagina per modificarlo direttamente, oppure usa <strong>grassetto</strong>, <em>corsivo</em> ed elenchi puntati dall’editor.</p>',
         accentHeading: false,
       };
     case 'buttons':
@@ -392,7 +411,7 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         align: 'left',
         items: [
           {
-            id: `btn-${Date.now().toString(36)}`,
+            id: `btn-${uid()}`,
             label: 'Scopri di più',
             url: 'https://',
             variant: 'accent',
@@ -431,6 +450,103 @@ export function createNewBlock(type: NewBlockPreset): ContentBlock {
         label: '',
         align: 'center',
         useAccentColor: true,
+      };
+    case 'gallery':
+    case 'carousel':
+      return {
+        type: 'gallery',
+        displayMode: type === 'carousel' ? 'carousel' : 'grid',
+        columns: 3,
+        slidesPerView: 1,
+        gap: 16,
+        aspect: '4/3',
+        imgFit: 'cover',
+        items: [1, 2, 3].map((n) => ({
+          id: `gal-${uid()}-${n}`,
+          imageUrl: '',
+          caption: `Tavola 0${n}`,
+          svg: createGraphicPlaceholderSvg(
+            '#f4f4f3',
+            '#111111',
+            '#2563eb',
+            `Galleria 0${n}`,
+            n === 1 ? 'photo' : n === 2 ? 'editorial' : 'abstract'
+          ),
+        })),
+      };
+    case 'accordion':
+      return {
+        type: 'accordion',
+        width: '100%',
+        align: 'left',
+        allowMultiple: false,
+        firstOpen: true,
+        items: [
+          {
+            id: `acc-${uid()}-1`,
+            title: 'Come si svolge una collaborazione progettuale?',
+            content:
+              'Ogni progetto parte da un colloquio conoscitivo, seguito da una proposta di concept visivo, sviluppo esecutivo e consegna dei file pronti per stampa o web.',
+          },
+          {
+            id: `acc-${uid()}-2`,
+            title: 'Quali sono i tempi medi di realizzazione?',
+            content:
+              'I tempi variano in base alla complessità editoriale: da 2 settimane per identità essenziali fino a 6-8 settimane per pubblicazioni complete.',
+          },
+        ],
+      };
+    case 'tabs':
+      return {
+        type: 'tabs',
+        width: '100%',
+        align: 'left',
+        orientation: 'horizontal',
+        items: [
+          {
+            id: `tab-${uid()}-1`,
+            label: 'Concept',
+            title: 'Ricerca e Direzione Visiva',
+            content:
+              'Analisi del contesto culturale, definizione della griglia tipografica e costruzione del linguaggio visivo di progetto.',
+          },
+          {
+            id: `tab-${uid()}-2`,
+            label: 'Produzione',
+            title: 'Stampa, Carta e Finiture',
+            content:
+              'Scelta dei supporti cartacei, controllo cromatico di prestampa e supervisione diretta in tipografia.',
+          },
+        ],
+      };
+    case 'map':
+      return {
+        type: 'map',
+        address: 'Roma, Italia',
+        lat: 41.9028,
+        lng: 12.4964,
+        zoom: 13,
+        height: 360,
+        width: '100%',
+        align: 'left',
+        caption: 'Studio — Roma, Italia',
+      };
+    case 'form':
+      return {
+        type: 'form',
+        preset: 'contact',
+        title: 'Scrivimi per un progetto',
+        subtitle: 'Compila il modulo per informazioni, preventivi o collaborazioni editoriali.',
+        recipientEmail: 'Info@sonomonade.org',
+        endpointUrl: '',
+        showName: true,
+        showSubject: true,
+        showMessage: true,
+        showPrivacy: true,
+        submitLabel: 'Invia messaggio',
+        successMessage: 'Messaggio inviato correttamente. Ti risponderò al più presto.',
+        width: '680px',
+        align: 'left',
       };
     case 'callout':
       return {

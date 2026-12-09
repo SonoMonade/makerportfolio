@@ -21,14 +21,25 @@ import {
   BlockOwnerKind,
   ContentBlock,
   DividerStyle,
+  ExtendedAlignOption,
   NewBlockPreset,
   PortfolioData,
 } from '../types/portfolio';
 import { parseVideoEmbed, safeUrl, shiftAlignHorizontal } from '../utils/helpers';
 import { EditableText } from './EditableText';
+import {
+  AccordionWidgetRenderer,
+  BlockSurfaceWrapper,
+  FormWidgetRenderer,
+  GalleryWidgetRenderer,
+  HeadingWidgetRenderer,
+  MapWidgetRenderer,
+  RichTextWidgetRenderer,
+  TabsWidgetRenderer,
+} from './WidgetRenderers';
 
 export interface QuickUploadRequest {
-  kind: 'single' | 'pair' | 'grid' | 'bioPortrait' | 'homeHero' | 'footerImage';
+  kind: 'single' | 'pair' | 'grid' | 'gallery' | 'bioPortrait' | 'homeHero' | 'footerImage';
   targetKind?: BlockOwnerKind;
   ownerIdx?: number;
   blockIdx?: number;
@@ -139,10 +150,11 @@ const TEXT_ALIGN_CLASS: Record<AlignOption, string> = {
   right: 'ml-auto mr-0 text-right',
 };
 
-const FLEX_JUSTIFY_CLASS: Record<AlignOption, string> = {
+const FLEX_JUSTIFY_CLASS: Record<ExtendedAlignOption, string> = {
   left: 'justify-start',
   center: 'justify-center',
   right: 'justify-end',
+  justify: 'justify-between',
 };
 
 export function getButtonInlineStyle(
@@ -185,6 +197,7 @@ function getButtonSizeClass(size?: ActionButtonItem['size']): string {
 const ActionButtonRenderer: React.FC<{
   btn: ActionButtonItem;
   canEdit: boolean;
+  fullWidth?: boolean;
   canMoveLeft?: boolean;
   canMoveRight?: boolean;
   onMoveLeft?: () => void;
@@ -194,6 +207,7 @@ const ActionButtonRenderer: React.FC<{
 }> = ({
   btn,
   canEdit,
+  fullWidth,
   canMoveLeft,
   canMoveRight,
   onMoveLeft,
@@ -204,16 +218,24 @@ const ActionButtonRenderer: React.FC<{
   const rawUrl = (btn.url || '').trim();
   const isHashLink = rawUrl.startsWith('#') && rawUrl.length > 1;
   const href = isHashLink ? rawUrl : safeUrl(rawUrl) || '#';
-  const style = getButtonInlineStyle(btn.variant || 'accent');
+  const baseStyle = getButtonInlineStyle(btn.variant || 'accent');
+  const style: React.CSSProperties = {
+    ...baseStyle,
+    backgroundColor: btn.customBg || baseStyle.backgroundColor,
+    color: btn.customColor || baseStyle.color,
+    borderColor: btn.customBg || baseStyle.borderColor,
+    borderRadius:
+      typeof btn.borderRadius === 'number' ? `${btn.borderRadius}px` : '4px',
+  };
   const sizeCls = getButtonSizeClass(btn.size);
-  const baseCls = `inline-flex items-center gap-1.5 rounded-[4px] border font-medium transition-opacity hover:opacity-75 whitespace-nowrap ${sizeCls} ${
+  const baseCls = `inline-flex items-center justify-center gap-1.5 border font-medium transition-opacity hover:opacity-75 whitespace-nowrap ${sizeCls} ${
     btn.variant === 'ghost' ? 'px-1 underline underline-offset-4' : ''
-  }`;
+  } ${fullWidth ? 'w-full' : ''}`;
 
   if (canEdit) {
     return (
       <span
-        className="group/btn relative inline-flex items-center"
+        className={`group/btn relative inline-flex items-center ${fullWidth ? 'flex-1' : ''}`}
         onClick={(e) => e.stopPropagation()}
       >
         {(canMoveLeft || canMoveRight) && (
@@ -256,7 +278,7 @@ const ActionButtonRenderer: React.FC<{
       <button
         type="button"
         onClick={() => onNavigateHash(rawUrl.slice(1))}
-        className={baseCls}
+        className={`${baseCls} ${fullWidth ? 'flex-1' : ''}`}
         style={style}
       >
         <span>{btn.label || 'Pulsante'}</span>
@@ -274,7 +296,7 @@ const ActionButtonRenderer: React.FC<{
           : undefined
       }
       rel={btn.newTab !== false ? 'noopener noreferrer' : undefined}
-      className={baseCls}
+      className={`${baseCls} ${fullWidth ? 'flex-1' : ''}`}
       style={style}
     >
       <span>{btn.label || 'Pulsante'}</span>
@@ -399,16 +421,23 @@ const MediaFrameVisual: React.FC<{
 };
 
 const PRESET_BUTTONS: Array<{ preset: NewBlockPreset; label: string }> = [
-  { preset: 'single', label: '1 Colonna (Foto)' },
-  { preset: 'pair', label: '2 Colonne (50/50)' },
+  { preset: 'heading', label: 'Titolo (H1–H6)' },
+  { preset: 'text', label: 'Editor Testo' },
+  { preset: 'single', label: 'Immagine' },
+  { preset: 'gallery', label: 'Galleria' },
+  { preset: 'carousel', label: 'Carosello' },
+  { preset: 'video', label: 'Video' },
+  { preset: 'buttons', label: 'Pulsante' },
+  { preset: 'spacer', label: 'Divisore / Spazio' },
+  { preset: 'symbol', label: 'Simbolo ✦' },
+  { preset: 'accordion', label: 'Fisarmonica / FAQ' },
+  { preset: 'tabs', label: 'Schede / Tabs' },
+  { preset: 'map', label: 'Mappa' },
+  { preset: 'form', label: 'Modulo Contatti' },
+  { preset: 'pair', label: '2 Colonne' },
   { preset: 'grid3', label: '3 Colonne' },
   { preset: 'grid4', label: '4 Colonne' },
   { preset: 'textImage', label: 'Testo + Foto' },
-  { preset: 'text', label: 'Paragrafo Testo' },
-  { preset: 'buttons', label: 'Bottoni / CTA' },
-  { preset: 'video', label: 'Video (YT / Vimeo)' },
-  { preset: 'spacer', label: 'Separatore / Linea' },
-  { preset: 'symbol', label: 'Simbolo ✦' },
   { preset: 'callout', label: 'Box Link' },
 ];
 
@@ -480,30 +509,24 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
           const isDragOver = dragOverIdx === bIdx && draggingIdx !== null && draggingIdx !== bIdx;
 
           const hasHorizontalAlign =
+            block.type === 'heading' ||
             block.type === 'single' ||
             block.type === 'text' ||
             block.type === 'video' ||
             block.type === 'buttons' ||
             block.type === 'spacer' ||
+            block.type === 'accordion' ||
+            block.type === 'tabs' ||
+            block.type === 'map' ||
+            block.type === 'form' ||
             block.type === 'callout';
 
-          const currentAlign: AlignOption =
+          const currentAlign: ExtendedAlignOption =
             hasHorizontalAlign && 'align' in block && block.align
               ? block.align
               : block.type === 'spacer'
               ? 'center'
               : 'left';
-
-          const blockMarginStyle: React.CSSProperties = {
-            marginTop:
-              typeof block.marginTop === 'number' && block.marginTop !== 0
-                ? `${block.marginTop}px`
-                : undefined,
-            marginBottom:
-              typeof block.marginBottom === 'number' && block.marginBottom !== 0
-                ? `${block.marginBottom}px`
-                : undefined,
-          };
 
           const handleHorizontalShift = (dir: -1 | 1) => {
             if (hasHorizontalAlign) {
@@ -526,13 +549,22 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                 if (last) items.unshift(last);
               }
               onUpdateBlockField(kind, ownerIdx, bIdx, { items } as Partial<ContentBlock>);
+            } else if (block.type === 'gallery' && block.items.length > 1) {
+              const items = [...block.items];
+              if (dir === -1) {
+                const first = items.shift();
+                if (first) items.push(first);
+              } else {
+                const last = items.pop();
+                if (last) items.unshift(last);
+              }
+              onUpdateBlockField(kind, ownerIdx, bIdx, { items } as Partial<ContentBlock>);
             }
           };
 
           return (
             <div
               key={bIdx}
-              style={blockMarginStyle}
               draggable={canEdit && armedDragIdx === bIdx}
               onClick={() => {
                 if (canEdit) onSelectBlock(bIdx);
@@ -595,9 +627,14 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                     <span>#{bIdx + 1}</span>
                   </span>
 
-                  {(block.type === 'single' ||
+                  {(block.type === 'heading' ||
+                    block.type === 'single' ||
                     block.type === 'text' ||
                     block.type === 'video' ||
+                    block.type === 'accordion' ||
+                    block.type === 'tabs' ||
+                    block.type === 'map' ||
+                    block.type === 'form' ||
                     block.type === 'callout') && (
                     <>
                       <span className="mx-0.5 text-white/40">|</span>
@@ -723,7 +760,17 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                 </div>
               )}
 
-              {/* Block Renderers */}
+              {/* Block Renderers wrapped inside unified Surface (Style + Advanced + Motion + Responsive) */}
+              <BlockSurfaceWrapper block={block} canEdit={canEdit}>
+              {block.type === 'heading' && (
+                <HeadingWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateText={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { text: v })}
+                  onNavigateHash={onNavigateHash}
+                />
+              )}
+
               {block.type === 'single' && (
                 <figure
                   className={`w-full ${ALIGN_CLASS[block.align || 'left']}`}
@@ -773,13 +820,21 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
 
               {block.type === 'pair' && (
                 <div
-                  className="responsive-split grid grid-cols-1 items-start md:grid-cols-2"
+                  className={`responsive-split ${
+                    block.layout?.direction === 'column'
+                      ? 'flex flex-col'
+                      : 'grid grid-cols-1 md:grid-cols-2'
+                  }`}
                   style={{
                     gridTemplateColumns:
-                      typeof window !== 'undefined' && window.innerWidth >= 768
+                      block.layout?.direction !== 'column' &&
+                      typeof window !== 'undefined' &&
+                      window.innerWidth >= 768
                         ? block.ratio || '1fr 1fr'
                         : undefined,
                     gap: block.gap ?? defaultColumnGap,
+                    alignItems: block.layout?.alignItems || 'start',
+                    justifyContent: block.layout?.justifyContent,
                   }}
                 >
                   {(block.items || []).map((item, iIdx) => (
@@ -858,10 +913,17 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
 
               {block.type === 'grid' && (
                 <div
-                  className="responsive-split grid w-full items-start"
+                  className={`responsive-split w-full ${
+                    block.layout?.direction === 'column' ? 'flex flex-col' : 'grid'
+                  }`}
                   style={{
-                    gridTemplateColumns: block.cols || '1fr 1fr 1fr',
+                    gridTemplateColumns:
+                      block.layout?.direction === 'column'
+                        ? undefined
+                        : block.cols || '1fr 1fr 1fr',
                     gap: block.gap ?? defaultColumnGap,
+                    alignItems: block.layout?.alignItems || 'start',
+                    justifyContent: block.layout?.justifyContent,
                   }}
                 >
                   {(block.items || []).map((col, cIdx) => (
@@ -971,46 +1033,109 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
               )}
 
               {block.type === 'text' && (
-                <div
-                  className={`py-0.5 ${TEXT_ALIGN_CLASS[block.align || 'left']}`}
-                  style={{ maxWidth: block.width || '68ch' }}
-                >
-                  {(block.heading || canEdit) && (
-                    <EditableText
-                      as="h3"
-                      value={block.heading || ''}
-                      placeholder={canEdit ? 'Titolo (opzionale)...' : ''}
-                      editable={canEdit}
-                      onCommit={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { heading: v })}
-                      className="mb-1.5 text-[18px] font-semibold tracking-[-0.015em]"
-                      style={{
-                        fontFamily: 'var(--font-display)',
-                        color: block.accentHeading ? 'var(--accent-color)' : undefined,
-                      }}
-                    />
-                  )}
-                  <EditableText
-                    as="p"
-                    value={block.text || ''}
-                    placeholder={canEdit ? 'Scrivi paragrafo...' : ''}
-                    editable={canEdit}
-                    onCommit={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { text: v })}
-                    className="whitespace-pre-line text-[14.5px] leading-[1.7]"
-                  />
-                </div>
+                <RichTextWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateHeading={(v) => onUpdateBlockField(kind, ownerIdx, bIdx, { heading: v })}
+                  onUpdateRichText={(richHtml, text) =>
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { richHtml, text })
+                  }
+                />
+              )}
+
+              {block.type === 'gallery' && (
+                <GalleryWidgetRenderer
+                  block={block}
+                  kind={kind}
+                  ownerIdx={ownerIdx}
+                  blockIdx={bIdx}
+                  canEdit={canEdit}
+                  onOpenLightbox={onOpenLightbox}
+                  onQuickUploadGallery={(itemIdx) =>
+                    onQuickUpload({
+                      kind: 'gallery',
+                      targetKind: kind,
+                      ownerIdx,
+                      blockIdx: bIdx,
+                      subIdx: itemIdx,
+                    })
+                  }
+                  onUpdateGalleryItem={(itemIdx, patch) => {
+                    const nextItems = (block.items || []).map((it, i) =>
+                      i === itemIdx ? { ...it, ...patch } : it
+                    );
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { items: nextItems });
+                  }}
+                  onMoveGalleryItem={(itemIdx, dir) => {
+                    const nextItems = [...(block.items || [])];
+                    const target = itemIdx + dir;
+                    if (target < 0 || target >= nextItems.length) return;
+                    [nextItems[itemIdx], nextItems[target]] = [nextItems[target], nextItems[itemIdx]];
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { items: nextItems });
+                  }}
+                />
+              )}
+
+              {block.type === 'accordion' && (
+                <AccordionWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateItem={(idx, patch) => {
+                    const nextItems = (block.items || []).map((it, i) =>
+                      i === idx ? { ...it, ...patch } : it
+                    );
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { items: nextItems });
+                  }}
+                />
+              )}
+
+              {block.type === 'tabs' && (
+                <TabsWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateItem={(idx, patch) => {
+                    const nextItems = (block.items || []).map((it, i) =>
+                      i === idx ? { ...it, ...patch } : it
+                    );
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { items: nextItems });
+                  }}
+                />
+              )}
+
+              {block.type === 'map' && (
+                <MapWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateCaption={(caption) =>
+                    onUpdateBlockField(kind, ownerIdx, bIdx, { caption })
+                  }
+                />
+              )}
+
+              {block.type === 'form' && (
+                <FormWidgetRenderer
+                  block={block}
+                  canEdit={canEdit}
+                  onUpdateField={(patch) => onUpdateBlockField(kind, ownerIdx, bIdx, patch)}
+                />
               )}
 
               {block.type === 'buttons' && (
                 <div
-                  className={`flex flex-wrap items-center gap-2.5 py-0.5 ${
-                    FLEX_JUSTIFY_CLASS[block.align || 'left']
-                  }`}
+                  className={`flex flex-wrap gap-2.5 py-0.5 ${
+                    block.layout?.direction === 'column' ? 'flex-col' : 'flex-row'
+                  } ${!block.layout?.justifyContent ? FLEX_JUSTIFY_CLASS[block.align || 'left'] : ''}`}
+                  style={{
+                    justifyContent: block.layout?.justifyContent,
+                    alignItems: block.layout?.alignItems || 'center',
+                  }}
                 >
                   {(block.items || []).map((btn, btnIdx) => (
                     <ActionButtonRenderer
                       key={btn.id || btnIdx}
                       btn={btn}
                       canEdit={canEdit}
+                      fullWidth={block.align === 'justify'}
                       canMoveLeft={btnIdx > 0}
                       canMoveRight={btnIdx < (block.items || []).length - 1}
                       onMoveLeft={() => onMoveButtonInBlock(kind, ownerIdx, bIdx, btnIdx, -1)}
@@ -1067,6 +1192,9 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                           <video
                             src={embed.src}
                             controls
+                            autoPlay={Boolean(block.autoplay)}
+                            muted={Boolean(block.muted || block.autoplay)}
+                            loop={Boolean(block.loop)}
                             playsInline
                             className="absolute inset-0 h-full w-full"
                           />
@@ -1266,6 +1394,7 @@ export const PortfolioStage: React.FC<PortfolioStageProps> = ({
                   )}
                 </aside>
               )}
+              </BlockSurfaceWrapper>
             </div>
           );
         })}

@@ -38,16 +38,19 @@ import {
   DividerStyle,
   DriveSyncStatus,
   EDITORIAL_SYMBOLS,
+  ExtendedAlignOption,
+  FONT_FAMILIES,
   FONT_PRESETS,
   FontFamilyPreset,
+  FontWeightOption,
   HomeLayoutPreset,
   HorizontalSide,
   ImageFitOption,
-  MaxWidthPreset,
   MenuItemType,
   NewBlockPreset,
   PortfolioData,
   PublishStatus,
+  TextTransformOption,
   THEME_PRESETS,
   ViewportMode,
 } from '../types/portfolio';
@@ -58,6 +61,7 @@ import {
   shiftAlignHorizontal,
 } from '../utils/helpers';
 import { canUseFileSystemAccess } from '../utils/storage';
+import { BlockInspectorTabs } from './BlockInspectorTabs';
 
 interface CmsInspectorProps {
   isOpen: boolean;
@@ -235,6 +239,28 @@ const ImageControl: React.FC<{
   return (
     <div className="flex flex-col gap-1.5">
       <label className={labelCls}>{label}</label>
+      <button
+        type="button"
+        onClick={onOpenLibrary}
+        title="Clicca sull'anteprima per aprire la Libreria Media"
+        className="group relative flex h-24 w-full items-center justify-center overflow-hidden rounded border border-neutral-200 bg-neutral-100 transition-colors hover:border-blue-600"
+      >
+        {value ? (
+          <img
+            src={value}
+            alt={label}
+            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
+          />
+        ) : (
+          <div className="flex flex-col items-center gap-1 text-neutral-400">
+            <ImageIcon className="h-5 w-5" />
+            <span className="text-[11px] font-medium">Scegli immagine</span>
+          </div>
+        )}
+        <span className="absolute inset-x-0 bottom-0 bg-neutral-950/75 py-1 text-center text-[10.5px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+          Apri Libreria Media
+        </span>
+      </button>
       <input
         type="text"
         className={inputCls}
@@ -245,7 +271,7 @@ const ImageControl: React.FC<{
       <div className="flex items-center gap-1.5">
         <label className={`${btnCls} flex-1 cursor-pointer`}>
           <Upload className="h-3.5 w-3.5" />
-          <span>Carica foto</span>
+          <span>Carica da PC</span>
           <input type="file" accept="image/*" hidden onChange={handleFile} />
         </label>
         <button type="button" onClick={onOpenLibrary} className={btnCls}>
@@ -429,13 +455,18 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
       {blocks.map((b, bIdx) => {
         const isHighlighted = selectedBlockIndex === bIdx;
         const hasAlign =
+          b.type === 'heading' ||
           b.type === 'single' ||
           b.type === 'text' ||
           b.type === 'video' ||
           b.type === 'buttons' ||
           b.type === 'spacer' ||
+          b.type === 'accordion' ||
+          b.type === 'tabs' ||
+          b.type === 'map' ||
+          b.type === 'form' ||
           b.type === 'callout';
-        const curAlign: AlignOption =
+        const curAlign: ExtendedAlignOption =
           hasAlign && 'align' in b && b.align
             ? b.align
             : b.type === 'spacer'
@@ -462,94 +493,38 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
               if (last) items.unshift(last);
             }
             props.onUpdateBlock(kind, ownerIdx, bIdx, { items } as Partial<ContentBlock>);
+          } else if (b.type === 'gallery' && b.items.length > 1) {
+            const items = [...b.items];
+            if (dir === -1) {
+              const first = items.shift();
+              if (first) items.push(first);
+            } else {
+              const last = items.pop();
+              if (last) items.unshift(last);
+            }
+            props.onUpdateBlock(kind, ownerIdx, bIdx, { items } as Partial<ContentBlock>);
           }
         };
 
-        return (
-          <div
-            key={bIdx}
-            id={`cms-block-card-${bIdx}`}
-            className={`flex flex-col gap-2.5 rounded-md border p-3 ${
-              isHighlighted
-                ? 'border-blue-600 bg-blue-50/60'
-                : 'border-neutral-200 bg-neutral-50'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="truncate text-xs font-semibold text-neutral-800">
-                #{bIdx + 1}{' '}
-                {b.type === 'single'
-                  ? 'Foto Singola'
-                  : b.type === 'pair'
-                  ? '2 Colonne'
-                  : b.type === 'grid'
-                  ? 'Griglia'
-                  : b.type === 'text'
-                  ? 'Testo'
-                  : b.type === 'buttons'
-                  ? 'Bottoni'
-                  : b.type === 'video'
-                  ? 'Video'
-                  : b.type === 'spacer'
-                  ? 'Simbolo / Linea'
-                  : 'Box Link'}
-              </span>
-              <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  title="Sposta a sinistra"
-                  disabled={hasAlign && curAlign === 'left'}
-                  onClick={() => handleHorizontalShift(-1)}
-                  className={`${btnCls} px-1 py-1`}
-                >
-                  <ArrowLeft className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Sposta a destra"
-                  disabled={hasAlign && curAlign === 'right'}
-                  onClick={() => handleHorizontalShift(1)}
-                  className={`${btnCls} px-1 py-1`}
-                >
-                  <ArrowRight className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Sposta su"
-                  disabled={bIdx === 0}
-                  onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, -1)}
-                  className={`${btnCls} px-1 py-1`}
-                >
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Sposta giù"
-                  disabled={bIdx === blocks.length - 1}
-                  onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, 1)}
-                  className={`${btnCls} px-1 py-1`}
-                >
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Duplica"
-                  onClick={() => props.onDuplicateBlock(kind, ownerIdx, bIdx)}
-                  className={`${btnCls} px-1 py-1`}
-                >
-                  <Copy className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  title="Elimina"
-                  onClick={() => props.onRemoveBlock(kind, ownerIdx, bIdx)}
-                  className={`${btnDangerCls} px-1 py-1`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </div>
-            </div>
+        const blockTypeLabel: Record<ContentBlock['type'], string> = {
+          heading: 'Titolo',
+          text: 'Editor Testo',
+          single: 'Immagine',
+          pair: '2 Colonne',
+          grid: 'Griglia',
+          gallery: b.type === 'gallery' && b.displayMode === 'carousel' ? 'Carosello' : 'Galleria',
+          accordion: 'Fisarmonica / FAQ',
+          tabs: 'Schede / Tabs',
+          map: 'Mappa',
+          form: 'Modulo Contatti',
+          buttons: 'Pulsanti',
+          video: 'Video',
+          spacer: 'Divisore / Spazio',
+          callout: 'Box Link',
+        };
 
+        const customContentSlot = (
+          <div className="flex flex-col gap-2.5">
             {b.type === 'single' && (
               <>
                 <ImageControl
@@ -874,76 +849,23 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
               </>
             )}
 
-            {b.type === 'text' && (
-              <>
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Titolo Paragrafo</label>
-                  <input
-                    type="text"
-                    className={inputCls}
-                    value={b.heading || ''}
-                    onChange={(e) =>
-                      props.onUpdateBlock(kind, ownerIdx, bIdx, { heading: e.target.value })
-                    }
-                  />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-neutral-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(b.accentHeading)}
-                    onChange={(e) =>
-                      props.onUpdateBlock(kind, ownerIdx, bIdx, { accentHeading: e.target.checked })
-                    }
-                  />
-                  <span>Usa colore accento sul titolo</span>
-                </label>
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Contenuto</label>
-                  <textarea
-                    rows={4}
-                    className={inputCls}
-                    value={b.text || ''}
-                    onChange={(e) =>
-                      props.onUpdateBlock(kind, ownerIdx, bIdx, { text: e.target.value })
-                    }
-                  />
-                  <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    <span className="text-[10.5px] text-neutral-500">Simboli:</span>
-                    {['✦', '—', '→', '↗', '§', '·', '◆', '©'].map((sym) => (
-                      <button
-                        key={sym}
-                        type="button"
-                        onClick={() =>
-                          props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                            text: `${b.text || ''}${b.text ? ' ' : ''}${sym}`,
-                          })
-                        }
-                        className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[11px] hover:border-blue-600 hover:text-blue-600"
-                      >
-                        {sym}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
-
             {b.type === 'buttons' && (
               <>
                 <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Allineamento Bottoni</label>
+                  <label className={labelCls}>Allineamento Pulsanti</label>
                   <select
                     className={selectCls}
                     value={b.align || 'left'}
                     onChange={(e) =>
                       props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                        align: e.target.value as AlignOption,
+                        align: e.target.value as ExtendedAlignOption,
                       })
                     }
                   >
                     <option value="left">Sinistra</option>
                     <option value="center">Centro</option>
                     <option value="right">Destra</option>
+                    <option value="justify">Giustificato (Tutta larghezza)</option>
                   </select>
                 </div>
 
@@ -1060,6 +982,61 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                         </button>
                       ))}
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1">
+                        <label className={labelCls}>Raggio Bordo (px)</label>
+                        <div className="flex items-center gap-1">
+                          {[0, 4, 15, 50].map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() =>
+                                props.onUpdateButtonItem(kind, ownerIdx, bIdx, btnIdx, {
+                                  borderRadius: r,
+                                })
+                              }
+                              className={`flex-1 rounded border py-0.5 text-[10px] ${
+                                (btn.borderRadius ?? 4) === r
+                                  ? 'border-blue-600 bg-blue-50 font-semibold text-blue-700'
+                                  : 'border-neutral-200 bg-white text-neutral-600'
+                              }`}
+                            >
+                              {r === 50 ? 'Pill' : r}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <label className={labelCls}>Colore Custom</label>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="color"
+                            value={btn.customBg || '#111111'}
+                            onChange={(e) =>
+                              props.onUpdateButtonItem(kind, ownerIdx, bIdx, btnIdx, {
+                                customBg: e.target.value,
+                                customColor: '#ffffff',
+                              })
+                            }
+                            className="h-6 w-7 cursor-pointer rounded border border-neutral-200 bg-white p-0.5"
+                          />
+                          {btn.customBg && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                props.onUpdateButtonItem(kind, ownerIdx, bIdx, btnIdx, {
+                                  customBg: '',
+                                  customColor: '',
+                                })
+                              }
+                              className="text-[10px] text-neutral-500 underline"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                     <label className="flex items-center gap-2 text-[11.5px] text-neutral-600">
                       <input
                         type="checkbox"
@@ -1110,6 +1087,38 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       props.onUpdateBlock(kind, ownerIdx, bIdx, { caption: e.target.value })
                     }
                   />
+                </div>
+                <div className="flex flex-wrap gap-3 text-[11px] text-neutral-700">
+                  <label className="inline-flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(b.autoplay)}
+                      onChange={(e) =>
+                        props.onUpdateBlock(kind, ownerIdx, bIdx, { autoplay: e.target.checked })
+                      }
+                    />
+                    <span>Autoplay</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(b.muted)}
+                      onChange={(e) =>
+                        props.onUpdateBlock(kind, ownerIdx, bIdx, { muted: e.target.checked })
+                      }
+                    />
+                    <span>Muto</span>
+                  </label>
+                  <label className="inline-flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(b.loop)}
+                      onChange={(e) =>
+                        props.onUpdateBlock(kind, ownerIdx, bIdx, { loop: e.target.checked })
+                      }
+                    />
+                    <span>Loop</span>
+                  </label>
                 </div>
               </>
             )}
@@ -1304,41 +1313,87 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
               </>
             )}
 
-            {/* Per-section fine spacing controls */}
-            <div className="grid grid-cols-2 gap-2 border-t border-neutral-200 pt-2">
-              <div className="flex flex-col gap-0.5">
-                <label className={labelCls}>Spazio Sopra (px)</label>
-                <input
-                  type="number"
-                  className={inputCls}
-                  placeholder="0"
-                  min={-40}
-                  max={160}
-                  value={b.marginTop ?? ''}
-                  onChange={(e) =>
-                    props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                      marginTop: e.target.value === '' ? undefined : Number(e.target.value),
-                    })
-                  }
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <label className={labelCls}>Spazio Sotto (px)</label>
-                <input
-                  type="number"
-                  className={inputCls}
-                  placeholder="0"
-                  min={-40}
-                  max={160}
-                  value={b.marginBottom ?? ''}
-                  onChange={(e) =>
-                    props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                      marginBottom: e.target.value === '' ? undefined : Number(e.target.value),
-                    })
-                  }
-                />
+          </div>
+        );
+
+        return (
+          <div
+            key={bIdx}
+            id={`cms-block-card-${bIdx}`}
+            className={`flex flex-col gap-2.5 rounded-md border p-3 ${
+              isHighlighted
+                ? 'border-blue-600 bg-blue-50/60'
+                : 'border-neutral-200 bg-neutral-50'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-xs font-semibold text-neutral-800">
+                #{bIdx + 1} {blockTypeLabel[b.type]}
+              </span>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  title="Sposta a sinistra"
+                  disabled={hasAlign && curAlign === 'left'}
+                  onClick={() => handleHorizontalShift(-1)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Sposta a destra"
+                  disabled={hasAlign && curAlign === 'right'}
+                  onClick={() => handleHorizontalShift(1)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Sposta su"
+                  disabled={bIdx === 0}
+                  onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, -1)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <ArrowUp className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Sposta giù"
+                  disabled={bIdx === blocks.length - 1}
+                  onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, 1)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <ArrowDown className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Duplica"
+                  onClick={() => props.onDuplicateBlock(kind, ownerIdx, bIdx)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Elimina"
+                  onClick={() => props.onRemoveBlock(kind, ownerIdx, bIdx)}
+                  className={`${btnDangerCls} px-1 py-1`}
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
               </div>
             </div>
+
+            <BlockInspectorTabs
+              block={b}
+              theme={data.theme}
+              onUpdateBlock={(patch) => props.onUpdateBlock(kind, ownerIdx, bIdx, patch)}
+              onOpenMediaLibrary={props.onOpenMediaLibrary}
+              onNotify={props.onNotify}
+              contentSlot={customContentSlot}
+            />
           </div>
         );
       })}
@@ -1346,31 +1401,65 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
   );
 
   const renderAddBlockButtons = (kind: BlockOwnerKind, ownerIdx: number) => (
-    <div className="flex flex-wrap gap-1.5">
-      {(
-        [
-          ['single', '+ 1 Colonna'],
-          ['pair', '+ 2 Colonne'],
-          ['grid3', '+ 3 Colonne'],
-          ['grid4', '+ 4 Colonne'],
-          ['textImage', '+ Testo/Foto'],
-          ['text', '+ Testo'],
-          ['buttons', '+ Bottoni'],
-          ['video', '+ Video'],
-          ['spacer', '+ Separatore'],
-          ['symbol', '+ Simbolo ✦'],
-          ['callout', '+ Box Link'],
-        ] as Array<[NewBlockPreset, string]>
-      ).map(([preset, text]) => (
-        <button
-          key={preset}
-          type="button"
-          onClick={() => props.onAddBlock(kind, ownerIdx, preset)}
-          className={btnCls}
-        >
-          {text}
-        </button>
-      ))}
+    <div className="flex flex-col gap-2.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-3">
+      <div>
+        <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wide text-blue-700">
+          Widget Base
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['heading', '+ Titolo H1–H6'],
+              ['text', '+ Editor Testo'],
+              ['single', '+ Immagine'],
+              ['video', '+ Video'],
+              ['buttons', '+ Pulsante'],
+              ['spacer', '+ Divisore / Spazio'],
+              ['symbol', '+ Simbolo ✦'],
+              ['gallery', '+ Galleria'],
+              ['carousel', '+ Carosello'],
+              ['accordion', '+ Fisarmonica'],
+              ['tabs', '+ Schede / Tabs'],
+              ['map', '+ Mappa'],
+              ['form', '+ Modulo Contatti'],
+            ] as Array<[NewBlockPreset, string]>
+          ).map(([preset, text]) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => props.onAddBlock(kind, ownerIdx, preset)}
+              className={btnCls}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wide text-neutral-500">
+          Contenitori &amp; Griglie
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['pair', '+ 2 Colonne'],
+              ['grid3', '+ 3 Colonne'],
+              ['grid4', '+ 4 Colonne'],
+              ['textImage', '+ Testo + Foto'],
+              ['callout', '+ Box Link'],
+            ] as Array<[NewBlockPreset, string]>
+          ).map(([preset, text]) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => props.onAddBlock(kind, ownerIdx, preset)}
+              className={btnCls}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 
@@ -2701,16 +2790,215 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   </div>
                 </div>
 
+                {/* GRANDEZZA BOX CONTENUTI & MARGINI DI PAGINA */}
+                {(() => {
+                  const isFullWidth = data.theme.maxWidth === '100%';
+                  const numericWidth = isFullWidth
+                    ? 1600
+                    : Math.max(
+                        640,
+                        Math.min(
+                          1600,
+                          parseInt(String(data.theme.maxWidth || '1040').replace(/[^0-9]/g, ''), 10) ||
+                            1040
+                        )
+                      );
+                  const padX = data.theme.pagePaddingX ?? 24;
+                  const padY = data.theme.pagePaddingY ?? 0;
+                  const boxPad = data.theme.contentBoxPadding ?? 0;
+                  const boxRadius = data.theme.contentBoxRadius ?? 0;
+
+                  return (
+                    <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+                      <div className="text-xs font-semibold">
+                        Grandezza Box Contenuti &amp; Margini di Pagina
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center justify-between">
+                          <label className={labelCls}>Larghezza Box Elementi</label>
+                          <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                            {isFullWidth ? '100% (Full)' : `${numericWidth}px`}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={640}
+                          max={1600}
+                          step={20}
+                          value={numericWidth}
+                          onChange={(e) =>
+                            props.onUpdateTheme({ maxWidth: `${e.target.value}px` })
+                          }
+                          className="w-full accent-blue-600"
+                        />
+                        <div className="flex gap-1">
+                          {(['880px', '1040px', '1200px', '1400px', '100%'] as const).map((w) => (
+                            <button
+                              key={w}
+                              type="button"
+                              onClick={() => props.onUpdateTheme({ maxWidth: w })}
+                              className={`flex-1 rounded border py-0.5 text-[10px] font-medium ${
+                                data.theme.maxWidth === w
+                                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                                  : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
+                              }`}
+                            >
+                              {w === '100%' ? 'Full' : w.replace('px', '')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between">
+                            <label className={labelCls}>Margine Laterale</label>
+                            <span className="text-[10.5px] font-semibold tabular-nums text-neutral-700">
+                              {padX}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={4}
+                            value={padX}
+                            onChange={(e) =>
+                              props.onUpdateTheme({ pagePaddingX: Number(e.target.value) })
+                            }
+                            className="w-full accent-blue-600"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center justify-between">
+                            <label className={labelCls}>Margine Verticale</label>
+                            <span className="text-[10.5px] font-semibold tabular-nums text-neutral-700">
+                              {padY}px
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0}
+                            max={80}
+                            step={4}
+                            value={padY}
+                            onChange={(e) =>
+                              props.onUpdateTheme({ pagePaddingY: Number(e.target.value) })
+                            }
+                            className="w-full accent-blue-600"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="border-t border-neutral-200 pt-2 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10.5px] font-semibold uppercase tracking-wide text-neutral-500">
+                            Cornice Box Pagina (Opzionale)
+                          </span>
+                          {(data.theme.contentBoxBg || boxPad > 0 || data.theme.contentBoxBorder) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                props.onUpdateTheme({
+                                  contentBoxBg: '',
+                                  contentBoxPadding: 0,
+                                  contentBoxRadius: 0,
+                                  contentBoxBorder: false,
+                                })
+                              }
+                              className="text-[10px] text-blue-600 hover:underline"
+                            >
+                              Rimuovi box
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <div>
+                            <label className={labelCls}>Sfondo Box</label>
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="color"
+                                value={data.theme.contentBoxBg || resolved.bg}
+                                onChange={(e) =>
+                                  props.onUpdateTheme({ contentBoxBg: e.target.value })
+                                }
+                                className="h-7 w-8 cursor-pointer rounded border border-neutral-300 bg-white p-0.5"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className={labelCls}>Padding ({boxPad}px)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={64}
+                              value={boxPad}
+                              onChange={(e) =>
+                                props.onUpdateTheme({
+                                  contentBoxPadding: Number(e.target.value) || 0,
+                                })
+                              }
+                              className={inputCls}
+                            />
+                          </div>
+                          <div>
+                            <label className={labelCls}>Raggio ({boxRadius}px)</label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={32}
+                              value={boxRadius}
+                              onChange={(e) =>
+                                props.onUpdateTheme({
+                                  contentBoxRadius: Number(e.target.value) || 0,
+                                })
+                              }
+                              className={inputCls}
+                            />
+                          </div>
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-neutral-700">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(data.theme.contentBoxBorder)}
+                            onChange={(e) =>
+                              props.onUpdateTheme({ contentBoxBorder: e.target.checked })
+                            }
+                          />
+                          <span>Mostra bordo sottile attorno al box contenuti</span>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* TIPOGRAFIA & FONT GLOBALI */}
                 <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">Tipografia &amp; Larghezza Contenitore</div>
+                  <div className="text-xs font-semibold">
+                    Gestione Font, Grandezza Corpo &amp; Stile Tipografico
+                  </div>
+
                   <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Carattere Principale</label>
+                    <label className={labelCls}>Preset Rapido Font</label>
                     <select
                       className={selectCls}
                       value={data.theme.fontFamily}
-                      onChange={(e) =>
-                        props.onUpdateTheme({ fontFamily: e.target.value as FontFamilyPreset })
-                      }
+                      onChange={(e) => {
+                        const preset = e.target.value as FontFamilyPreset;
+                        const mapFonts: Record<
+                          FontFamilyPreset,
+                          { displayFont: string; bodyFont: string }
+                        > = {
+                          sans: { displayFont: 'Plus Jakarta Sans', bodyFont: 'DM Sans' },
+                          serif: { displayFont: 'Cormorant Garamond', bodyFont: 'DM Sans' },
+                          mono: { displayFont: 'IBM Plex Mono', bodyFont: 'IBM Plex Mono' },
+                        };
+                        props.onUpdateTheme({
+                          fontFamily: preset,
+                          ...mapFonts[preset],
+                        });
+                      }}
                     >
                       {(
                         Object.entries(FONT_PRESETS) as Array<
@@ -2723,19 +3011,172 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       ))}
                     </select>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Larghezza Contenitore</label>
-                    <select
-                      className={selectCls}
-                      value={data.theme.maxWidth}
-                      onChange={(e) =>
-                        props.onUpdateTheme({ maxWidth: e.target.value as MaxWidthPreset })
-                      }
-                    >
-                      <option value="880px">Compatta (880px)</option>
-                      <option value="1040px">Standard (1040px)</option>
-                      <option value="1280px">Ampia (1280px)</option>
-                    </select>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Font Titoli (Display)</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.displayFont || 'Plus Jakarta Sans'}
+                        onChange={(e) => props.onUpdateTheme({ displayFont: e.target.value })}
+                      >
+                        {FONT_FAMILIES.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Font Corpo (Testo)</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.bodyFont || 'DM Sans'}
+                        onChange={(e) => props.onUpdateTheme({ bodyFont: e.target.value })}
+                      >
+                        {FONT_FAMILIES.map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between">
+                        <label className={labelCls}>Grandezza Corpo</label>
+                        <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                          {data.theme.bodyFontSize ?? 14}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={12}
+                        max={22}
+                        step={1}
+                        value={data.theme.bodyFontSize ?? 14}
+                        onChange={(e) =>
+                          props.onUpdateTheme({ bodyFontSize: Number(e.target.value) })
+                        }
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between">
+                        <label className={labelCls}>Interlinea</label>
+                        <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                          {(data.theme.bodyLineHeight ?? 1.6).toFixed(2)}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1.2}
+                        max={2.2}
+                        step={0.05}
+                        value={data.theme.bodyLineHeight ?? 1.6}
+                        onChange={(e) =>
+                          props.onUpdateTheme({ bodyLineHeight: Number(e.target.value) })
+                        }
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between">
+                        <label className={labelCls}>Scala Titoli</label>
+                        <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                          {Math.round((data.theme.headingScale ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.5}
+                        step={0.05}
+                        value={data.theme.headingScale ?? 1}
+                        onChange={(e) =>
+                          props.onUpdateTheme({ headingScale: Number(e.target.value) })
+                        }
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between">
+                        <label className={labelCls}>Spaziatura Titoli</label>
+                        <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                          {(data.theme.headingLetterSpacing ?? -0.02).toFixed(2)}em
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-0.04}
+                        max={0.14}
+                        step={0.01}
+                        value={data.theme.headingLetterSpacing ?? -0.02}
+                        onChange={(e) =>
+                          props.onUpdateTheme({ headingLetterSpacing: Number(e.target.value) })
+                        }
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Peso Corpo</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.bodyFontWeight || '400'}
+                        onChange={(e) =>
+                          props.onUpdateTheme({
+                            bodyFontWeight: e.target.value as FontWeightOption,
+                          })
+                        }
+                      >
+                        <option value="300">Sottile (300)</option>
+                        <option value="400">Normale (400)</option>
+                        <option value="500">Medio (500)</option>
+                        <option value="600">Semibold (600)</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Peso Titoli</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.headingWeight || '600'}
+                        onChange={(e) =>
+                          props.onUpdateTheme({
+                            headingWeight: e.target.value as FontWeightOption,
+                          })
+                        }
+                      >
+                        <option value="400">Normale (400)</option>
+                        <option value="500">Medio (500)</option>
+                        <option value="600">Semibold (600)</option>
+                        <option value="700">Grassetto (700)</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Stile Titoli</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.headingTransform || 'none'}
+                        onChange={(e) =>
+                          props.onUpdateTheme({
+                            headingTransform: e.target.value as TextTransformOption,
+                          })
+                        }
+                      >
+                        <option value="none">Normale</option>
+                        <option value="uppercase">MAIUSCOLO</option>
+                        <option value="lowercase">minuscolo</option>
+                        <option value="capitalize">Iniziali</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
               </>

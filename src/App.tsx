@@ -8,7 +8,6 @@ import {
   ContentBlock,
   DEFAULT_PORTFOLIO_DATA,
   DriveSyncStatus,
-  FONT_PRESETS,
   MenuItemType,
   NewBlockPreset,
   PortfolioData,
@@ -24,6 +23,7 @@ import {
   safeUrl,
   slugify,
 } from './utils/helpers';
+import { resolveThemeFonts } from './utils/richText';
 import {
   canUseFileSystemAccess,
   clearDriveHandle,
@@ -124,7 +124,7 @@ export default function App() {
   // Apply dynamic theme CSS custom properties & document title
   useEffect(() => {
     const pal = resolveThemeColors(data.theme, THEME_PRESETS);
-    const fnt = FONT_PRESETS[data.theme.fontFamily] || FONT_PRESETS.sans;
+    const fnt = resolveThemeFonts(data.theme);
     const root = document.documentElement.style;
     root.setProperty('--bg-color', pal.bg);
     root.setProperty('--surface-color', pal.surface);
@@ -136,6 +136,14 @@ export default function App() {
     root.setProperty('--font-sans', fnt.body);
     root.setProperty('--font-display', fnt.display);
     root.setProperty('--max-width', data.theme.maxWidth || '1040px');
+    root.setProperty('--page-padding-x', `${data.theme.pagePaddingX ?? 24}px`);
+    root.setProperty('--body-font-size', `${data.theme.bodyFontSize ?? 14}px`);
+    root.setProperty('--body-line-height', String(data.theme.bodyLineHeight ?? 1.6));
+    root.setProperty('--body-font-weight', data.theme.bodyFontWeight || '400');
+    root.setProperty('--heading-weight', data.theme.headingWeight || '600');
+    root.setProperty('--heading-transform', data.theme.headingTransform || 'none');
+    root.setProperty('--heading-letter-spacing', `${data.theme.headingLetterSpacing ?? -0.02}em`);
+    root.setProperty('--heading-scale', String(data.theme.headingScale ?? 1));
 
     document.title = `${data.siteTitle} — ${data.siteSubtitle || 'Visual Design'}`;
     const metaDesc = document.getElementById('meta-description');
@@ -450,6 +458,12 @@ export default function App() {
               acc.push({ src: safeUrl(it.imageUrl), caption: it.caption || fallbackCap });
             }
           });
+        } else if (b.type === 'gallery') {
+          (b.items || []).forEach((it) => {
+            if (it.imageUrl?.trim()) {
+              acc.push({ src: safeUrl(it.imageUrl), caption: it.caption || fallbackCap });
+            }
+          });
         }
       });
       return acc;
@@ -529,6 +543,8 @@ export default function App() {
             else if (blk.type === 'pair' && req.subIdx !== undefined && blk.items[req.subIdx]) {
               blk.items[req.subIdx].imageUrl = dataUrl;
             } else if (blk.type === 'grid' && req.subIdx !== undefined && blk.items[req.subIdx]) {
+              blk.items[req.subIdx].imageUrl = dataUrl;
+            } else if (blk.type === 'gallery' && req.subIdx !== undefined && blk.items[req.subIdx]) {
               blk.items[req.subIdx].imageUrl = dataUrl;
             }
           }
@@ -1119,6 +1135,13 @@ export default function App() {
   const headerPadding = data.theme.headerPadding ?? 14;
   const headerGap = data.theme.headerGap ?? 28;
   const pageBottomGap = data.theme.pageBottomGap ?? 36;
+  const pagePaddingX = data.theme.pagePaddingX ?? 24;
+  const pagePaddingY = data.theme.pagePaddingY ?? 0;
+  const hasContentBox = Boolean(
+    data.theme.contentBoxBg ||
+      (data.theme.contentBoxPadding && data.theme.contentBoxPadding > 0) ||
+      data.theme.contentBoxBorder
+  );
 
   return (
     <div
@@ -1128,14 +1151,19 @@ export default function App() {
     >
       {/* Canvas Container (supports Desktop / Tablet / Mobile viewport simulation) */}
       <div
-        className={`mx-auto w-full px-6 pb-16 transition-all duration-200 ${
+        className={`mx-auto w-full pb-16 transition-all duration-200 ${
           editorOpen && viewport === 'tablet'
             ? 'viewport-tablet max-w-[768px] rounded-xl py-6 shadow-xl'
             : editorOpen && viewport === 'mobile'
             ? 'viewport-mobile max-w-[390px] rounded-2xl px-4 py-5 shadow-xl'
-            : ''
+            : 'viewport-desktop'
         }`}
-        style={{ backgroundColor: 'var(--bg-color)' }}
+        style={{
+          backgroundColor: 'var(--bg-color)',
+          paddingLeft: editorOpen && viewport === 'mobile' ? undefined : `${pagePaddingX}px`,
+          paddingRight: editorOpen && viewport === 'mobile' ? undefined : `${pagePaddingX}px`,
+          paddingTop: pagePaddingY > 0 ? `${pagePaddingY}px` : undefined,
+        }}
       >
         {/* 1. STICKY HEADER & WORDPRESS-STYLE DYNAMIC MENU */}
         <header
@@ -1245,7 +1273,28 @@ export default function App() {
           </nav>
         </header>
 
-        {/* 2. MAIN PORTFOLIO STAGE */}
+        {/* 2. MAIN PORTFOLIO STAGE (with optional Content Box container frame) */}
+        <div
+          className="mx-auto w-full"
+          style={
+            hasContentBox
+              ? {
+                  maxWidth: 'var(--max-width)',
+                  backgroundColor: data.theme.contentBoxBg || undefined,
+                  padding: data.theme.contentBoxPadding
+                    ? `${data.theme.contentBoxPadding}px`
+                    : undefined,
+                  borderRadius: data.theme.contentBoxRadius
+                    ? `${data.theme.contentBoxRadius}px`
+                    : undefined,
+                  border: data.theme.contentBoxBorder
+                    ? '1px solid var(--border-color)'
+                    : undefined,
+                  marginBottom: `${pageBottomGap}px`,
+                }
+              : undefined
+          }
+        >
         <PortfolioStage
           data={data}
           view={view}
@@ -1356,6 +1405,7 @@ export default function App() {
           onRemoveBlock={removeBlock}
           onAddBlock={addBlock}
         />
+        </div>
 
         {/* 3. LEGACY ARCHIVE INDEX (only rendered if imported backup actually contains projects) */}
         {visibleProjects.length > 0 && (

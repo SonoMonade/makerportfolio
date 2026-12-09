@@ -2,12 +2,13 @@ export type ColorScheme = 'white' | 'paper' | 'gallery' | 'dark';
 export type FontFamilyPreset = 'sans' | 'serif' | 'mono';
 export type GridLayoutPreset = 'cols-4' | 'cols-3' | 'cols-2' | 'list';
 export type HomeLayoutPreset = 'wireframe' | 'left' | 'center' | 'split' | 'blocks-only';
-export type MaxWidthPreset = '880px' | '1040px' | '1280px';
+export type MaxWidthPreset = string;
 export type AspectPreset = 'auto' | '16/9' | '4/3' | '1/1' | '3/4';
 
 export type MenuItemType = 'home' | 'info' | 'page' | 'project' | 'tag' | 'url' | 'next';
 export type PublishStatus = 'published' | 'draft';
 export type AlignOption = 'left' | 'center' | 'right';
+export type ExtendedAlignOption = 'left' | 'center' | 'right' | 'justify';
 export type HorizontalSide = 'left' | 'right';
 export type ImageFitOption = 'cover' | 'contain';
 export type DividerStyle = 'none' | 'solid' | 'dashed' | 'dotted' | 'double' | 'short' | 'symbol';
@@ -17,6 +18,28 @@ export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
 export type CmsTab = 'pages' | 'menu' | 'bio' | 'style' | 'export';
 export type AppView = 'home' | 'info' | 'project' | 'page';
 export type BlockOwnerKind = 'home' | 'page' | 'project';
+export type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+export type TextTransformOption = 'none' | 'uppercase' | 'lowercase' | 'capitalize';
+export type FontWeightOption = '300' | '400' | '500' | '600' | '700';
+export type BorderStyleOption = 'none' | 'solid' | 'dashed' | 'dotted';
+export type ShadowPreset = 'none' | 'sm' | 'md' | 'lg';
+export type BackgroundType = 'none' | 'color' | 'gradient' | 'image' | 'video';
+export type MotionPreset =
+  | 'none'
+  | 'fade-in'
+  | 'slide-up'
+  | 'slide-down'
+  | 'slide-left'
+  | 'slide-right'
+  | 'zoom-in';
+export type FlexDirectionOption = 'row' | 'column';
+export type JustifyContentOption =
+  | 'flex-start'
+  | 'center'
+  | 'flex-end'
+  | 'space-between'
+  | 'space-around';
+export type AlignItemsOption = 'flex-start' | 'center' | 'flex-end' | 'stretch';
 export type DriveSyncStatus =
   | 'disconnected'
   | 'needs-permission'
@@ -25,15 +48,116 @@ export type DriveSyncStatus =
   | 'unsupported'
   | 'error';
 
+export interface FontOption {
+  id: string;
+  label: string;
+  css: string;
+  category: 'sans' | 'serif' | 'mono';
+}
+
+export const FONT_FAMILIES: FontOption[] = [
+  {
+    id: 'Plus Jakarta Sans',
+    label: 'Plus Jakarta Sans',
+    css: '"Plus Jakarta Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    category: 'sans',
+  },
+  {
+    id: 'DM Sans',
+    label: 'DM Sans',
+    css: '"DM Sans", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    category: 'sans',
+  },
+  {
+    id: 'Manrope',
+    label: 'Manrope',
+    css: '"Manrope", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    category: 'sans',
+  },
+  {
+    id: 'Outfit',
+    label: 'Outfit',
+    css: '"Outfit", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    category: 'sans',
+  },
+  {
+    id: 'Archivo',
+    label: 'Archivo',
+    css: '"Archivo", "Helvetica Neue", Helvetica, Arial, sans-serif',
+    category: 'sans',
+  },
+  {
+    id: 'Cormorant Garamond',
+    label: 'Cormorant Garamond (Serif)',
+    css: '"Cormorant Garamond", Georgia, "Times New Roman", serif',
+    category: 'serif',
+  },
+  {
+    id: 'Playfair Display',
+    label: 'Playfair Display (Serif)',
+    css: '"Playfair Display", Georgia, serif',
+    category: 'serif',
+  },
+  {
+    id: 'Lora',
+    label: 'Lora (Serif)',
+    css: '"Lora", Georgia, serif',
+    category: 'serif',
+  },
+  {
+    id: 'Fraunces',
+    label: 'Fraunces (Serif)',
+    css: '"Fraunces", Georgia, serif',
+    category: 'serif',
+  },
+  {
+    id: 'IBM Plex Mono',
+    label: 'IBM Plex Mono (Monospace)',
+    css: '"IBM Plex Mono", "SFMono-Regular", Menlo, monospace',
+    category: 'mono',
+  },
+];
+
 export interface ThemeSettings {
   colorScheme: ColorScheme;
   accentColor: string;
   customBgColor?: string;
   customTextColor?: string;
   fontFamily: FontFamilyPreset;
+  /** Explicit display (headings) font family name */
+  displayFont?: string;
+  /** Explicit body font family name */
+  bodyFont?: string;
+  /** Global body font size in px */
+  bodyFontSize?: number;
+  /** Global body line-height */
+  bodyLineHeight?: number;
+  /** Global body font weight */
+  bodyFontWeight?: FontWeightOption;
+  /** Global headings font weight */
+  headingWeight?: FontWeightOption;
+  /** Global headings scale multiplier (0.8 - 1.5) */
+  headingScale?: number;
+  /** Global headings text transform */
+  headingTransform?: TextTransformOption;
+  /** Global headings letter spacing in em */
+  headingLetterSpacing?: number;
   gridLayout: GridLayoutPreset;
   homeLayout: HomeLayoutPreset;
+  /** Content box width (e.g. '1040px', '1280px', '100%') */
   maxWidth: MaxWidthPreset;
+  /** Horizontal page margin (left/right padding in px) */
+  pagePaddingX?: number;
+  /** Top/bottom breathing padding of the page canvas in px */
+  pagePaddingY?: number;
+  /** Optional inner box background for content container */
+  contentBoxBg?: string;
+  /** Optional inner box padding in px */
+  contentBoxPadding?: number;
+  /** Optional inner box border radius in px */
+  contentBoxRadius?: number;
+  /** Optional inner box hairline border */
+  contentBoxBorder?: boolean;
   thumbAspect?: AspectPreset;
   /** Vertical gap between sections/blocks in px */
   sectionGap?: number;
@@ -45,6 +169,66 @@ export interface ThemeSettings {
   pageBottomGap?: number;
   /** Vertical padding inside sticky header in px */
   headerPadding?: number;
+}
+
+export interface FourSideSpacing {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+  linked?: boolean;
+}
+
+export interface BlockTypographySettings {
+  fontFamily?: string;
+  fontSize?: number;
+  fontSizeUnit?: 'px' | 'rem';
+  fontWeight?: FontWeightOption;
+  textTransform?: TextTransformOption;
+  lineHeight?: number;
+  letterSpacing?: number;
+}
+
+export interface BlockBackgroundSettings {
+  type?: BackgroundType;
+  color?: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  gradientAngle?: number;
+  imageUrl?: string;
+  videoUrl?: string;
+  overlayOpacity?: number;
+}
+
+export interface BlockBorderSettings {
+  style?: BorderStyleOption;
+  width?: number;
+  color?: string;
+  radius?: number;
+  shadow?: ShadowPreset;
+}
+
+export interface BlockStyleSettings {
+  textColor?: string;
+  headingColor?: string;
+  typography?: BlockTypographySettings;
+  background?: BlockBackgroundSettings;
+  border?: BlockBorderSettings;
+}
+
+export interface BlockAdvancedSettings {
+  margin?: FourSideSpacing;
+  padding?: FourSideSpacing;
+  motion?: MotionPreset;
+  hideDesktop?: boolean;
+  hideTablet?: boolean;
+  hideMobile?: boolean;
+}
+
+export interface ContainerLayoutSettings {
+  direction?: FlexDirectionOption;
+  justifyContent?: JustifyContentOption;
+  alignItems?: AlignItemsOption;
 }
 
 export interface MenuItem {
@@ -64,6 +248,9 @@ export interface ActionButtonItem {
   size?: ButtonSize;
   symbol?: string;
   newTab?: boolean;
+  customBg?: string;
+  customColor?: string;
+  borderRadius?: number;
 }
 
 export interface HomeData {
@@ -124,6 +311,19 @@ export interface BioData {
 export interface BlockSpacingFields {
   marginTop?: number;
   marginBottom?: number;
+  style?: BlockStyleSettings;
+  advanced?: BlockAdvancedSettings;
+  layout?: ContainerLayoutSettings;
+}
+
+export interface HeadingBlock extends BlockSpacingFields {
+  type: 'heading';
+  tag: HeadingTag;
+  text: string;
+  align: ExtendedAlignOption;
+  width?: string;
+  linkUrl?: string;
+  useAccentColor?: boolean;
 }
 
 export interface SingleBlock extends BlockSpacingFields {
@@ -180,9 +380,11 @@ export interface GridBlock extends BlockSpacingFields {
 export interface TextBlock extends BlockSpacingFields {
   type: 'text';
   width: string;
-  align: AlignOption;
+  align: ExtendedAlignOption;
   heading: string;
   text: string;
+  /** Optional rich formatted HTML (sanitized strictly to b/i/u/ul/ol/li/a/p/br/blockquote) */
+  richHtml?: string;
   accentHeading?: boolean;
 }
 
@@ -192,6 +394,9 @@ export interface VideoBlock extends BlockSpacingFields {
   align: AlignOption;
   videoUrl: string;
   caption: string;
+  autoplay?: boolean;
+  muted?: boolean;
+  loop?: boolean;
 }
 
 export interface SpacerBlock extends BlockSpacingFields {
@@ -207,8 +412,86 @@ export interface SpacerBlock extends BlockSpacingFields {
 
 export interface ButtonsBlock extends BlockSpacingFields {
   type: 'buttons';
-  align: AlignOption;
+  align: ExtendedAlignOption;
   items: ActionButtonItem[];
+}
+
+export interface GalleryImageItem {
+  id: string;
+  imageUrl: string;
+  caption: string;
+  svg?: string;
+}
+
+export interface GalleryBlock extends BlockSpacingFields {
+  type: 'gallery';
+  displayMode: 'grid' | 'carousel';
+  columns: number;
+  slidesPerView?: number;
+  gap: number;
+  aspect: AspectPreset;
+  imgFit: ImageFitOption;
+  items: GalleryImageItem[];
+}
+
+export interface AccordionItem {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface AccordionBlock extends BlockSpacingFields {
+  type: 'accordion';
+  width?: string;
+  align?: AlignOption;
+  allowMultiple?: boolean;
+  firstOpen?: boolean;
+  items: AccordionItem[];
+}
+
+export interface TabItem {
+  id: string;
+  label: string;
+  title?: string;
+  content: string;
+}
+
+export interface TabsBlock extends BlockSpacingFields {
+  type: 'tabs';
+  width?: string;
+  align?: AlignOption;
+  orientation?: 'horizontal' | 'vertical';
+  items: TabItem[];
+}
+
+export interface MapBlock extends BlockSpacingFields {
+  type: 'map';
+  address: string;
+  lat: number;
+  lng: number;
+  zoom: number;
+  height: number;
+  width?: string;
+  align?: AlignOption;
+  caption?: string;
+  customEmbedUrl?: string;
+}
+
+export interface FormBlock extends BlockSpacingFields {
+  type: 'form';
+  preset: 'contact' | 'newsletter';
+  title: string;
+  subtitle?: string;
+  recipientEmail: string;
+  endpointUrl?: string;
+  showName: boolean;
+  showSubject: boolean;
+  showMessage: boolean;
+  showPrivacy: boolean;
+  submitLabel: string;
+  successMessage: string;
+  width?: string;
+  align?: AlignOption;
 }
 
 export interface CalloutBlock extends BlockSpacingFields {
@@ -222,6 +505,7 @@ export interface CalloutBlock extends BlockSpacingFields {
 }
 
 export type ContentBlock =
+  | HeadingBlock
   | SingleBlock
   | PairBlock
   | GridBlock
@@ -229,19 +513,31 @@ export type ContentBlock =
   | VideoBlock
   | SpacerBlock
   | ButtonsBlock
+  | GalleryBlock
+  | AccordionBlock
+  | TabsBlock
+  | MapBlock
+  | FormBlock
   | CalloutBlock;
 
 export type NewBlockPreset =
+  | 'heading'
+  | 'text'
   | 'single'
+  | 'video'
+  | 'buttons'
+  | 'spacer'
+  | 'symbol'
+  | 'gallery'
+  | 'carousel'
+  | 'accordion'
+  | 'tabs'
+  | 'map'
+  | 'form'
   | 'pair'
   | 'grid3'
   | 'grid4'
   | 'textImage'
-  | 'text'
-  | 'buttons'
-  | 'video'
-  | 'spacer'
-  | 'symbol'
   | 'callout';
 
 export interface ProjectItem {
@@ -397,9 +693,24 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     customBgColor: '',
     customTextColor: '',
     fontFamily: 'sans',
+    displayFont: 'Plus Jakarta Sans',
+    bodyFont: 'DM Sans',
+    bodyFontSize: 14,
+    bodyLineHeight: 1.6,
+    bodyFontWeight: '400',
+    headingWeight: '600',
+    headingScale: 1,
+    headingTransform: 'none',
+    headingLetterSpacing: -0.02,
     gridLayout: 'cols-4',
     homeLayout: 'wireframe',
     maxWidth: '1040px',
+    pagePaddingX: 24,
+    pagePaddingY: 0,
+    contentBoxBg: '',
+    contentBoxPadding: 0,
+    contentBoxRadius: 0,
+    contentBoxBorder: false,
     thumbAspect: 'auto',
     sectionGap: 24,
     columnGap: 16,

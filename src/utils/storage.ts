@@ -93,6 +93,38 @@ export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefin
         typeof raw.theme?.headerPadding === 'number'
           ? raw.theme.headerPadding
           : base.theme.headerPadding,
+      pagePaddingX:
+        typeof raw.theme?.pagePaddingX === 'number'
+          ? raw.theme.pagePaddingX
+          : base.theme.pagePaddingX,
+      pagePaddingY:
+        typeof raw.theme?.pagePaddingY === 'number'
+          ? raw.theme.pagePaddingY
+          : base.theme.pagePaddingY,
+      bodyFontSize:
+        typeof raw.theme?.bodyFontSize === 'number'
+          ? raw.theme.bodyFontSize
+          : base.theme.bodyFontSize,
+      bodyLineHeight:
+        typeof raw.theme?.bodyLineHeight === 'number'
+          ? raw.theme.bodyLineHeight
+          : base.theme.bodyLineHeight,
+      headingScale:
+        typeof raw.theme?.headingScale === 'number'
+          ? raw.theme.headingScale
+          : base.theme.headingScale,
+      headingLetterSpacing:
+        typeof raw.theme?.headingLetterSpacing === 'number'
+          ? raw.theme.headingLetterSpacing
+          : base.theme.headingLetterSpacing,
+      contentBoxPadding:
+        typeof raw.theme?.contentBoxPadding === 'number'
+          ? raw.theme.contentBoxPadding
+          : base.theme.contentBoxPadding,
+      contentBoxRadius:
+        typeof raw.theme?.contentBoxRadius === 'number'
+          ? raw.theme.contentBoxRadius
+          : base.theme.contentBoxRadius,
     },
     home: {
       ...base.home,

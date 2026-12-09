@@ -1,6 +1,6 @@
 import {
   DEFAULT_PORTFOLIO_DATA,
-  FONT_PRESETS,
+  FONT_FAMILIES,
   PortfolioData,
   THEME_PRESETS,
 } from '../types/portfolio';
@@ -11,6 +11,7 @@ import {
   safeUrl,
   slugify,
 } from './helpers';
+import { resolveThemeFonts, sanitizeRichHtml } from './richText';
 import { DirectoryHandleLike } from './storage';
 
 export interface AssetBundleFile {
@@ -129,17 +130,52 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     return true;
   });
 
+  // Sanitize any richHtml blocks before embedding into static HTML
+  const sanitizeBlockList = (blocks?: PortfolioData['projects'][number]['blocks']) => {
+    for (const bl of blocks || []) {
+      if (bl.type === 'text' && bl.richHtml) {
+        bl.richHtml = sanitizeRichHtml(bl.richHtml);
+      }
+    }
+  };
+  sanitizeBlockList(publicData.home?.blocks);
+  for (const p of publicData.customPages) sanitizeBlockList(p.blocks);
+  for (const p of publicData.projects) sanitizeBlockList(p.blocks);
+
   // Escape "<" so embedded JSON can never close the <script> tag prematurely
   const embeddedData = JSON.stringify(publicData).replace(/</g, '\\u003c');
+  const fontMapJson = JSON.stringify(
+    Object.fromEntries(FONT_FAMILIES.map((f) => [f.id, f.css]))
+  ).replace(/</g, '\\u003c');
   const t = publicData.theme || DEFAULT_PORTFOLIO_DATA.theme;
   const pal = resolveThemeColors(t, THEME_PRESETS);
-  const fnt = FONT_PRESETS[t.fontFamily] || FONT_PRESETS.sans;
+  const fnt = resolveThemeFonts(t);
   const maxW = t.maxWidth || '1040px';
+  const pagePadX = t.pagePaddingX ?? 24;
+  const pagePadY = t.pagePaddingY ?? 0;
+  const bodySize = t.bodyFontSize ?? 14;
+  const bodyLh = t.bodyLineHeight ?? 1.6;
+  const bodyW = t.bodyFontWeight || '400';
+  const headW = t.headingWeight || '600';
+  const headScale = t.headingScale ?? 1;
+  const headTransform = t.headingTransform || 'none';
+  const headLs = t.headingLetterSpacing ?? -0.02;
   const sectionGap = t.sectionGap ?? 24;
   const columnGap = t.columnGap ?? 18;
   const headerGap = t.headerGap ?? 28;
   const pageBottomGap = t.pageBottomGap ?? 36;
   const headerPadding = t.headerPadding ?? 14;
+  const hasContentBox = Boolean(
+    t.contentBoxBg || (t.contentBoxPadding && t.contentBoxPadding > 0) || t.contentBoxBorder
+  );
+  const stageBoxStyle = hasContentBox
+    ? [
+        t.contentBoxBg ? `background:${escapeHtml(t.contentBoxBg)};` : '',
+        t.contentBoxPadding ? `padding:${Number(t.contentBoxPadding)}px;` : '',
+        t.contentBoxRadius ? `border-radius:${Number(t.contentBoxRadius)}px;` : '',
+        t.contentBoxBorder ? 'border:1px solid var(--border-color);' : '',
+      ].join('')
+    : '';
 
   const footerImg = safeUrl(publicData.footerImageUrl);
   const footerAspect = publicData.footerImageAspect || 'auto';
@@ -160,19 +196,19 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
   <meta name="description" content="${escapeHtml(publicData.siteDescription || '')}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=DM+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400&family=DM+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Manrope:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --bg-color:${pal.bg}; --surface-color:${pal.surface}; --text-primary:${pal.text}; --text-secondary:${pal.secondary}; --border-color:${pal.border}; --accent-color:${pal.accent}; --accent-contrast:${pal.accentContrast}; --max-width:${maxW}; --font-body:${fnt.body}; --font-display:${fnt.display}; --section-gap:${sectionGap}px; --col-gap:${columnGap}px; --header-gap:${headerGap}px; --page-bottom-gap:${pageBottomGap}px; --header-pad:${headerPadding}px; }
+    :root { --bg-color:${pal.bg}; --surface-color:${pal.surface}; --text-primary:${pal.text}; --text-secondary:${pal.secondary}; --border-color:${pal.border}; --accent-color:${pal.accent}; --accent-contrast:${pal.accentContrast}; --max-width:${maxW}; --page-pad-x:${pagePadX}px; --page-pad-y:${pagePadY}px; --font-body:${fnt.body}; --font-display:${fnt.display}; --body-font-size:${bodySize}px; --body-line-height:${bodyLh}; --body-font-weight:${bodyW}; --heading-weight:${headW}; --heading-scale:${headScale}; --heading-transform:${headTransform}; --heading-letter-spacing:${headLs}em; --section-gap:${sectionGap}px; --col-gap:${columnGap}px; --header-gap:${headerGap}px; --page-bottom-gap:${pageBottomGap}px; --header-pad:${headerPadding}px; }
     * { box-sizing:border-box; margin:0; padding:0; }
     html { scroll-behavior:smooth; }
-    body { background:var(--bg-color); color:var(--text-primary); font-family:var(--font-body); font-size:14px; line-height:1.55; -webkit-font-smoothing:antialiased; padding:0 1.5rem 4rem 1.5rem; }
+    body { background:var(--bg-color); color:var(--text-primary); font-family:var(--font-body); font-size:var(--body-font-size); line-height:var(--body-line-height); font-weight:var(--body-font-weight); -webkit-font-smoothing:antialiased; padding:var(--page-pad-y) var(--page-pad-x) 4rem var(--page-pad-x); }
     button, a { color:inherit; text-decoration:none; font-family:inherit; cursor:pointer; background:none; border:none; transition:opacity .18s ease, background-color .18s ease, border-color .18s ease; }
     a:hover, button:hover { opacity:.72; }
     .site-header { position:sticky; top:0; z-index:500; background:var(--bg-color); max-width:var(--max-width); margin:0 auto var(--header-gap) auto; padding:var(--header-pad) 0; border-bottom:1px solid var(--text-primary); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
     .brand-title { font-family:var(--font-display); font-size:15px; font-weight:700; letter-spacing:-0.01em; }
     .top-nav { display:flex; align-items:center; flex-wrap:wrap; gap:1.25rem; font-size:13px; color:var(--text-secondary); }
     .top-nav button.active, .top-nav a.active { color:var(--accent-color); font-weight:600; text-decoration:underline; text-underline-offset:6px; text-decoration-color:var(--accent-color); }
-    .project-stage { max-width:var(--max-width); margin:0 auto var(--page-bottom-gap) auto; }
+    .project-stage { max-width:var(--max-width); margin:0 auto var(--page-bottom-gap) auto; ${stageBoxStyle} }
     .home-hero { padding:.25rem 0; }
     .home-hero.layout-wireframe { display:grid; grid-template-columns:1fr 1.15fr; gap:var(--hero-gap, 36px); align-items:center; }
     .home-hero.layout-wireframe.media-right { grid-template-columns:1.15fr 1fr; }
@@ -196,6 +232,8 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .el-buttons-row.align-left { justify-content:flex-start; }
     .el-buttons-row.align-center { justify-content:center; }
     .el-buttons-row.align-right { justify-content:flex-end; }
+    .el-buttons-row.align-justify { justify-content:space-between; }
+    .el-buttons-row.align-justify .el-btn { flex:1; }
     .el-btn { display:inline-flex; align-items:center; justify-content:center; gap:.45rem; border-radius:4px; font-weight:500; line-height:1.25; transition:opacity .18s ease, transform .12s ease; }
     .el-btn--sm { padding:.4rem .8rem; font-size:11.5px; }
     .el-btn--md { padding:.55rem 1.15rem; font-size:12.5px; }
@@ -205,15 +243,28 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .el-btn--outline { background:transparent; color:var(--text-primary); border:1px solid var(--border-color); }
     .el-btn--ghost { background:transparent; color:var(--accent-color); border:1px solid transparent; padding-left:.25rem; padding-right:.25rem; text-decoration:underline; text-underline-offset:4px; }
     .project-header { margin-bottom:var(--section-gap); max-width:68ch; }
-    .project-title { font-family:var(--font-display); font-size:26px; font-weight:600; letter-spacing:-.02em; margin-bottom:.35rem; }
+    .project-title { font-family:var(--font-display); font-size:26px; font-weight:var(--heading-weight); letter-spacing:var(--heading-letter-spacing); text-transform:var(--heading-transform); margin-bottom:.35rem; }
     .project-meta { font-size:12.5px; color:var(--text-secondary); margin-bottom:.85rem; }
     .project-description { font-size:14.5px; line-height:1.68; white-space:pre-line; }
     .media-stream { display:flex; flex-direction:column; gap:var(--section-gap); }
-    .block-wrap { width:100%; }
+    .block-wrap { width:100%; position:relative; }
+    .block-surface { width:100%; position:relative; }
+    .block-bg-video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+    .block-bg-overlay { position:absolute; inset:0; pointer-events:none; }
+    .block-surface-inner { position:relative; z-index:2; }
+    .el-motion { transition:opacity .65s cubic-bezier(.16,1,.3,1), transform .65s cubic-bezier(.16,1,.3,1); will-change:opacity, transform; }
+    .el-motion.motion-hidden.motion-fade-in { opacity:0; }
+    .el-motion.motion-hidden.motion-slide-up { opacity:0; transform:translateY(26px); }
+    .el-motion.motion-hidden.motion-slide-down { opacity:0; transform:translateY(-26px); }
+    .el-motion.motion-hidden.motion-slide-left { opacity:0; transform:translateX(26px); }
+    .el-motion.motion-hidden.motion-slide-right { opacity:0; transform:translateX(-26px); }
+    .el-motion.motion-hidden.motion-zoom-in { opacity:0; transform:scale(.94); }
+    .el-motion.motion-visible { opacity:1; transform:none; }
     .media-item { width:100%; max-width:var(--block-width, 100%); }
     .align-left { margin-right:auto; margin-left:0; }
     .align-center { margin-left:auto; margin-right:auto; }
     .align-right { margin-left:auto; margin-right:0; }
+    .align-justify { margin-right:auto; margin-left:0; text-align:justify; }
     .media-frame { width:100%; background:var(--surface-color); border-radius:4px; overflow:hidden; border:1px solid var(--border-color); }
     .media-frame img, .media-frame svg { width:100%; height:var(--img-height, auto); object-fit:var(--img-fit, cover); display:block; }
     .media-frame img, .home-wireframe-media img, .bio-portrait-frame img { cursor:zoom-in; }
@@ -221,12 +272,56 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .media-row-2 { display:grid; grid-template-columns:var(--row-ratio, 1fr 1fr); gap:var(--pair-gap, var(--col-gap)); align-items:start; }
     .el-grid { display:grid; grid-template-columns:var(--grid-cols, 1fr 1fr 1fr); gap:var(--grid-gap, var(--col-gap)); align-items:start; }
     .el-col { display:flex; flex-direction:column; gap:.55rem; min-width:0; }
+    .el-heading-wrap { width:100%; max-width:var(--block-width, 100%); }
+    .el-heading-wrap.align-center { margin:0 auto; text-align:center; }
+    .el-heading-wrap.align-right { margin-left:auto; text-align:right; }
+    .el-heading-wrap.align-justify { text-align:justify; }
+    .el-heading-tag { font-family:var(--font-display); font-weight:var(--heading-weight); text-transform:var(--heading-transform); letter-spacing:var(--heading-letter-spacing); line-height:1.2; text-wrap:balance; }
     .el-text-block { max-width:var(--block-width, 68ch); }
     .el-text-block.align-center { margin:0 auto; text-align:center; }
     .el-text-block.align-right { margin-left:auto; text-align:right; }
+    .el-text-block.align-justify { text-align:justify; }
     .el-text-heading { font-family:var(--font-display); font-size:18px; font-weight:600; margin-bottom:.4rem; }
     .el-text-heading.is-accent { color:var(--accent-color); }
     .el-text-body { font-size:14px; line-height:1.7; white-space:pre-line; }
+    .rich-text-content p { margin-bottom:.65em; }
+    .rich-text-content p:last-child { margin-bottom:0; }
+    .rich-text-content ul { list-style:disc; padding-left:1.35rem; margin:.5em 0; }
+    .rich-text-content ol { list-style:decimal; padding-left:1.35rem; margin:.5em 0; }
+    .rich-text-content blockquote { border-left:2px solid var(--accent-color); padding-left:.9rem; margin:.75em 0; font-style:italic; color:var(--text-secondary); }
+    .rich-text-content a { color:var(--accent-color); text-decoration:underline; text-underline-offset:3px; }
+    .el-gallery-grid { display:grid; align-items:start; }
+    .el-carousel-viewport { overflow:hidden; width:100%; }
+    .el-carousel-track { display:grid; grid-auto-flow:column; transition:transform .3s ease; }
+    .el-carousel-bar { display:flex; align-items:center; justify-content:space-between; gap:.75rem; margin-top:.75rem; }
+    .el-carousel-dots { display:flex; align-items:center; gap:.4rem; }
+    .el-carousel-dot { height:8px; width:8px; border-radius:999px; background:var(--border-color); transition:all .2s ease; }
+    .el-carousel-dot.active { width:22px; background:var(--accent-color); }
+    .el-carousel-btn { width:32px; height:32px; border-radius:4px; border:1px solid var(--border-color); display:inline-flex; align-items:center; justify-content:center; }
+    .el-accordion { width:100%; max-width:var(--block-width, 100%); border-top:1px solid var(--border-color); }
+    .el-acc-item { border-bottom:1px solid var(--border-color); }
+    .el-acc-trigger { width:100%; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.9rem 0; text-align:left; font-size:14.5px; font-weight:600; }
+    .el-acc-arrow { transition:transform .2s ease; font-size:12px; color:var(--text-secondary); }
+    .el-acc-item.open .el-acc-arrow { transform:rotate(180deg); }
+    .el-acc-body { display:none; padding:0 1.5rem 1rem 0; font-size:13.5px; line-height:1.65; color:var(--text-secondary); white-space:pre-line; }
+    .el-acc-item.open .el-acc-body { display:block; }
+    .el-tabs { width:100%; max-width:var(--block-width, 100%); display:flex; flex-direction:column; gap:1rem; }
+    .el-tabs.is-vertical { display:grid; grid-template-columns:200px 1fr; gap:1.5rem; }
+    .el-tabs-list { display:flex; flex-wrap:wrap; gap:1.25rem; border-bottom:1px solid var(--border-color); }
+    .el-tabs.is-vertical .el-tabs-list { flex-direction:column; gap:.35rem; border-bottom:0; border-right:1px solid var(--border-color); padding-right:.75rem; }
+    .el-tab-btn { padding:.45rem 0 .65rem 0; font-size:13px; color:var(--text-secondary); border-bottom:2px solid transparent; text-align:left; }
+    .el-tab-btn.active { color:var(--accent-color); font-weight:600; border-bottom-color:var(--accent-color); }
+    .el-tabs.is-vertical .el-tab-btn { border-bottom:0; padding:.45rem .65rem; border-radius:4px; }
+    .el-tabs.is-vertical .el-tab-btn.active { background:var(--surface-color); }
+    .el-tab-panel { display:none; }
+    .el-tab-panel.active { display:block; }
+    .el-map-wrap { width:100%; border:1px solid var(--border-color); border-radius:4px; overflow:hidden; background:var(--surface-color); }
+    .el-map-wrap iframe { width:100%; height:100%; border:0; display:block; }
+    .el-map-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; margin-top:.45rem; font-size:12px; color:var(--text-secondary); }
+    .el-form-box { width:100%; max-width:var(--block-width, 680px); padding:1.5rem; background:var(--surface-color); border:1px solid var(--border-color); border-radius:4px; }
+    .el-form-grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
+    .el-form-field { width:100%; padding:.55rem .75rem; border:1px solid var(--border-color); border-radius:4px; background:var(--bg-color); color:var(--text-primary); font-family:inherit; font-size:13.5px; }
+    .el-form-label { display:block; font-size:12px; color:var(--text-secondary); margin-bottom:.25rem; }
     .el-video-wrap { position:relative; width:100%; aspect-ratio:16/9; background:#111; border-radius:4px; overflow:hidden; border:1px solid var(--border-color); }
     .el-video-wrap iframe, .el-video-wrap video { position:absolute; inset:0; width:100%; height:100%; border:0; }
     .el-divider { width:100%; min-height:var(--spacer-h, 40px); display:flex; align-items:center; gap:.9rem; color:var(--divider-color, var(--border-color)); }
@@ -295,7 +390,10 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .lb-nav { position:absolute; top:50%; transform:translateY(-50%); color:#fff; background:rgba(255,255,255,.14); border-radius:999px; width:38px; height:38px; display:flex; align-items:center; justify-content:center; font-size:16px; }
     .lb-prev { left:.25rem; } .lb-next { right:.25rem; }
     .lb-cap { text-align:center; font-size:13px; color:rgba(255,255,255,.85); }
-    @media (max-width:820px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:repeat(2,1fr); } .project-index.layout-list { grid-template-columns:1fr; } .media-row-2,.el-grid,.bio-grid,.bio-top-split,.home-hero.layout-split,.home-hero.layout-wireframe,.site-footer { grid-template-columns:1fr !important; } .home-hero.layout-wireframe.media-right .home-media-col,.home-hero.layout-wireframe.media-right .home-wireframe-content,.bio-top-split.portrait-left .bio-portrait-wrap,.bio-top-split.portrait-left .bio-head-wrap { order:unset; } .bio-portrait-wrap { max-width:240px; } .cv-list li { grid-template-columns:1fr; gap:.25rem; } }
+    @media (min-width:1024px) { .hide-on-desktop { display:none !important; } }
+    @media (min-width:640px) and (max-width:1023px) { .hide-on-tablet { display:none !important; } }
+    @media (max-width:639px) { .hide-on-mobile { display:none !important; } }
+    @media (max-width:820px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:repeat(2,1fr); } .project-index.layout-list { grid-template-columns:1fr; } .media-row-2,.el-grid,.el-gallery-grid,.el-tabs.is-vertical,.el-form-grid,.bio-grid,.bio-top-split,.home-hero.layout-split,.home-hero.layout-wireframe,.site-footer { grid-template-columns:1fr !important; } .home-hero.layout-wireframe.media-right .home-media-col,.home-hero.layout-wireframe.media-right .home-wireframe-content,.bio-top-split.portrait-left .bio-portrait-wrap,.bio-top-split.portrait-left .bio-head-wrap { order:unset; } .bio-portrait-wrap { max-width:240px; } .cv-list li { grid-template-columns:1fr; gap:.25rem; } }
     @media (max-width:520px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:1fr; } }
   </style>
 </head>
@@ -316,6 +414,9 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
   <div class="lb-overlay" id="lb-overlay"><div class="lb-top"><span id="lb-count"></span><button type="button" id="lb-close" style="color:#fff;font-size:20px;">✕</button></div><div class="lb-stage"><button type="button" class="lb-nav lb-prev" id="lb-prev">←</button><img id="lb-img" src="" alt=""><button type="button" class="lb-nav lb-next" id="lb-next">→</button></div><div class="lb-cap" id="lb-cap"></div></div>
   <script>
     const DATA = ${embeddedData};
+    const FONT_MAP = ${fontMapJson};
+    const HEADING_SIZES = { h1:'calc(2.15rem * var(--heading-scale,1))', h2:'calc(1.6rem * var(--heading-scale,1))', h3:'calc(1.25rem * var(--heading-scale,1))', h4:'calc(1.05rem * var(--heading-scale,1))', h5:'calc(0.95rem * var(--heading-scale,1))', h6:'calc(0.85rem * var(--heading-scale,1))' };
+    const SHADOW_MAP = { sm:'0 1px 4px rgba(0,0,0,.07)', md:'0 8px 24px rgba(0,0,0,.10)', lg:'0 18px 44px rgba(0,0,0,.16)' };
     let state = { view: 'home', projectIndex: 0, pageIndex: 0, activeTag: null, lb: [], lbIdx: 0 };
     const stageEl = document.getElementById('project-stage'), indexSecEl = document.getElementById('index-section'), gridEl = document.getElementById('project-grid'), statusEl = document.getElementById('index-status'), resetBtn = document.getElementById('btn-reset-filter'), navEl = document.getElementById('top-nav');
     const esc = s => s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -328,10 +429,53 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       if (aspect && aspect !== 'auto') return 'aspect-ratio:' + esc(aspect) + ';--img-height:100%;--img-fit:' + fit + ';';
       return '--img-height:auto;--img-fit:' + fit + ';';
     };
-    const marginStyle = (bl) => {
-      const mt = bl.marginTop != null && bl.marginTop !== '' ? Number(bl.marginTop) : 0;
-      const mb = bl.marginBottom != null && bl.marginBottom !== '' ? Number(bl.marginBottom) : 0;
-      return (mt ? 'margin-top:' + mt + 'px;' : '') + (mb ? 'margin-bottom:' + mb + 'px;' : '');
+    const buildOsmUrl = (lat, lng, zoom) => {
+      const z = Math.max(3, Math.min(18, Number(zoom) || 13));
+      const d = 180 / Math.pow(2, z + 1);
+      const la = Number(lat) || 41.9028, ln = Number(lng) || 12.4964;
+      const bbox = [ln - d, la - d * 0.65, ln + d, la + d * 0.65].map(n => n.toFixed(5)).join('%2C');
+      return 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox + '&layer=mapnik&marker=' + la.toFixed(5) + '%2C' + ln.toFixed(5);
+    };
+    const wrapBlockSurface = (bl, innerHtml) => {
+      if (!innerHtml) return '';
+      const adv = bl.advanced || {};
+      const st = bl.style || {};
+      const m = adv.margin || {};
+      const p = adv.padding || {};
+      const mt = m.top != null ? Number(m.top) : (bl.marginTop != null && bl.marginTop !== '' ? Number(bl.marginTop) : 0);
+      const mr = m.right != null ? Number(m.right) : 0;
+      const mb = m.bottom != null ? Number(m.bottom) : (bl.marginBottom != null && bl.marginBottom !== '' ? Number(bl.marginBottom) : 0);
+      const ml = m.left != null ? Number(m.left) : 0;
+      const outerS = (mt ? 'margin-top:' + mt + 'px;' : '') + (mr ? 'margin-right:' + mr + 'px;' : '') + (mb ? 'margin-bottom:' + mb + 'px;' : '') + (ml ? 'margin-left:' + ml + 'px;' : '');
+      const surf = [];
+      if (p.top) surf.push('padding-top:' + Number(p.top) + 'px');
+      if (p.right) surf.push('padding-right:' + Number(p.right) + 'px');
+      if (p.bottom) surf.push('padding-bottom:' + Number(p.bottom) + 'px');
+      if (p.left) surf.push('padding-left:' + Number(p.left) + 'px');
+      if (st.textColor) surf.push('color:' + esc(st.textColor));
+      const ty = st.typography || {};
+      if (ty.fontFamily && FONT_MAP[ty.fontFamily]) surf.push('font-family:' + FONT_MAP[ty.fontFamily]);
+      if (ty.fontSize) surf.push('font-size:' + Number(ty.fontSize) + (ty.fontSizeUnit || 'px'));
+      if (ty.fontWeight) surf.push('font-weight:' + esc(ty.fontWeight));
+      if (ty.textTransform && ty.textTransform !== 'none') surf.push('text-transform:' + esc(ty.textTransform));
+      if (ty.lineHeight) surf.push('line-height:' + Number(ty.lineHeight));
+      if (ty.letterSpacing != null && ty.letterSpacing !== 0) surf.push('letter-spacing:' + Number(ty.letterSpacing) + 'em');
+      const bg = st.background || {};
+      let bgVid = '', bgOv = '';
+      if (bg.type === 'color' && bg.color) surf.push('background-color:' + esc(bg.color));
+      else if (bg.type === 'gradient') surf.push('background-image:linear-gradient(' + (Number(bg.gradientAngle) || 135) + 'deg,' + esc(bg.gradientFrom || '#f4f4f3') + ',' + esc(bg.gradientTo || '#e5e7eb') + ')');
+      else if (bg.type === 'image' && bg.imageUrl) { surf.push('background-image:url("' + esc(safeHref(bg.imageUrl)) + '");background-size:cover;background-position:center;overflow:hidden'); if (bg.overlayOpacity > 0) bgOv = '<div class="block-bg-overlay" style="background:rgba(0,0,0,' + Number(bg.overlayOpacity) + ');"></div>'; }
+      else if (bg.type === 'video' && bg.videoUrl) { surf.push('overflow:hidden'); bgVid = '<video class="block-bg-video" src="' + esc(safeHref(bg.videoUrl)) + '" autoplay muted loop playsinline></video>'; if (bg.overlayOpacity > 0) bgOv = '<div class="block-bg-overlay" style="background:rgba(0,0,0,' + Number(bg.overlayOpacity) + ');"></div>'; }
+      const bd = st.border || {};
+      if (bd.style && bd.style !== 'none') surf.push('border:' + (Number(bd.width) || 1) + 'px ' + esc(bd.style) + ' ' + esc(bd.color || 'var(--border-color)'));
+      if (bd.radius) surf.push('border-radius:' + Number(bd.radius) + 'px;overflow:hidden');
+      if (bd.shadow && SHADOW_MAP[bd.shadow]) surf.push('box-shadow:' + SHADOW_MAP[bd.shadow]);
+      const cls = ['block-wrap'];
+      if (adv.hideDesktop) cls.push('hide-on-desktop');
+      if (adv.hideTablet) cls.push('hide-on-tablet');
+      if (adv.hideMobile) cls.push('hide-on-mobile');
+      if (adv.motion && adv.motion !== 'none') cls.push('el-motion', 'motion-' + esc(adv.motion), 'motion-hidden');
+      return '<div class="' + cls.join(' ') + '"' + (outerS ? ' style="' + outerS + '"' : '') + '><div class="block-surface"' + (surf.length ? ' style="' + surf.join(';') + '"' : '') + '>' + bgVid + bgOv + '<div class="block-surface-inner">' + innerHtml + '</div></div></div>';
     };
     const renderActionBtn = (btn) => {
       const variant = ['accent','solid','outline','ghost'].includes(btn.variant) ? btn.variant : 'accent';
@@ -339,12 +483,14 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       const sym = btn.symbol ? '<span>' + esc(btn.symbol) + '</span>' : '';
       const rawUrl = String(btn.url || '').trim();
       const cls = 'el-btn el-btn--' + variant + ' el-btn--' + size;
+      const customS = [btn.customBg ? 'background:' + esc(btn.customBg) + ';border-color:' + esc(btn.customBg) : '', btn.customColor ? 'color:' + esc(btn.customColor) : '', typeof btn.borderRadius === 'number' ? 'border-radius:' + btn.borderRadius + 'px' : ''].filter(Boolean).join(';');
+      const sAttr = customS ? ' style="' + customS + '"' : '';
       if (rawUrl.startsWith('#')) {
-        return '<button type="button" class="' + cls + '" data-nav-hash="' + esc(rawUrl) + '"><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</button>';
+        return '<button type="button" class="' + cls + '"' + sAttr + ' data-nav-hash="' + esc(rawUrl) + '"><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</button>';
       }
       const href = safeHref(rawUrl) || '#';
       const target = btn.newTab && /^https?:/i.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
-      return '<a href="' + esc(href) + '"' + target + ' class="' + cls + '"><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</a>';
+      return '<a href="' + esc(href) + '"' + target + ' class="' + cls + '"' + sAttr + '><span>' + esc(btn.label || 'Bottone') + '</span>' + sym + '</a>';
     };
     const renderSpacerBlock = (bl) => {
       const h = Number(bl.height) || 40;
@@ -369,24 +515,74 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       if (yt) return '<div class="el-video-wrap"><iframe src="https://www.youtube-nocookie.com/embed/' + esc(yt[1]) + '" allowfullscreen loading="lazy"></iframe></div>';
       const vm = u.match(/vimeo\\.com\\/(?:video\\/)?(\\d+)/);
       if (vm) return '<div class="el-video-wrap"><iframe src="https://player.vimeo.com/video/' + esc(vm[1]) + '" allowfullscreen loading="lazy"></iframe></div>';
-      if (/\\.(mp4|webm|ogg)(\\?.*)?$/i.test(u)) return '<div class="el-video-wrap"><video src="' + esc(safeHref(u)) + '" controls playsinline></video></div>';
+      if (/\\.(mp4|webm|ogg)(\\?.*)?$/i.test(u)) return '<div class="el-video-wrap"><video src="' + esc(safeHref(u)) + '" controls playsinline' + (bl.autoplay ? ' autoplay muted' : (bl.muted ? ' muted' : '')) + (bl.loop ? ' loop' : '') + '></video></div>';
       return '';
     };
-    const renderBlocksStream = (blocks) => (blocks || []).map(bl => {
-      const mStyle = marginStyle(bl);
+    const renderBlocksStream = (blocks) => (blocks || []).map((bl, bIdx) => {
       let inner = '';
-      if (bl.type === 'single') {
+      if (bl.type === 'heading') {
+        const tag = ['h1','h2','h3','h4','h5','h6'].includes(bl.tag) ? bl.tag : 'h2';
+        const col = (bl.style && (bl.style.headingColor || bl.style.textColor)) || (bl.useAccentColor ? 'var(--accent-color)' : '');
+        const hasFs = bl.style && bl.style.typography && bl.style.typography.fontSize;
+        const hS = (!hasFs ? 'font-size:' + HEADING_SIZES[tag] + ';' : '') + (col ? 'color:' + esc(col) + ';' : '');
+        const raw = '<' + tag + ' class="el-heading-tag" style="' + hS + '">' + esc(bl.text) + '</' + tag + '>';
+        const link = String(bl.linkUrl || '').trim();
+        const body = link ? (link.startsWith('#') ? '<button type="button" data-nav-hash="' + esc(link) + '" style="width:100%;text-align:inherit;">' + raw + '</button>' : '<a href="' + esc(safeHref(link)) + '" target="_blank" rel="noopener noreferrer">' + raw + '</a>') : raw;
+        inner = '<div class="el-heading-wrap align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';">' + body + '</div>';
+      } else if (bl.type === 'single') {
         inner = '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(bl.aspect || 'auto', bl.maxHeight, bl.imgFit) + '">' + visual(bl.imageUrl, bl.svg, bl.caption, true) + '</div>' + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>';
       } else if (bl.type === 'pair') {
         const pairGap = bl.gap !== undefined && bl.gap !== '' ? '--pair-gap:' + esc(bl.gap) + ';' : '';
-        inner = '<div class="media-row-2" style="--row-ratio:' + esc(bl.ratio || '1fr 1fr') + ';' + pairGap + '">' + (bl.items || []).map(i => '<figure class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<figcaption class="media-caption">' + esc(i.caption) + '</figcaption>' : '') + '</figure>').join('') + '</div>';
+        const l = bl.layout || {};
+        const lStyle = (l.direction === 'column' ? 'display:flex;flex-direction:column;' : '') + (l.alignItems ? 'align-items:' + esc(l.alignItems) + ';' : '') + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '');
+        inner = '<div class="media-row-2" style="--row-ratio:' + esc(bl.ratio || '1fr 1fr') + ';' + pairGap + lStyle + '">' + (bl.items || []).map(i => '<figure class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<figcaption class="media-caption">' + esc(i.caption) + '</figcaption>' : '') + '</figure>').join('') + '</div>';
       } else if (bl.type === 'grid') {
         const gridGap = bl.gap !== undefined && bl.gap !== '' ? '--grid-gap:' + esc(bl.gap) + ';' : '';
-        inner = '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';' + gridGap + '">' + (bl.items || []).map(i => i.kind === 'text' ? '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p></div>' : '<div class="el-col"><div class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div></div>').join('') + '</div>';
+        const l = bl.layout || {};
+        const lStyle = (l.direction === 'column' ? 'display:flex;flex-direction:column;' : '') + (l.alignItems ? 'align-items:' + esc(l.alignItems) + ';' : '') + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '');
+        inner = '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';' + gridGap + lStyle + '">' + (bl.items || []).map(i => i.kind === 'text' ? '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p></div>' : '<div class="el-col"><div class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div></div>').join('') + '</div>';
       } else if (bl.type === 'text') {
-        inner = '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading ' + (bl.accentHeading ? 'is-accent' : '') + '">' + esc(bl.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(bl.text) + '</p></div>';
+        const hCol = bl.style && bl.style.headingColor ? ' style="color:' + esc(bl.style.headingColor) + ';"' : '';
+        const bodyHtml = bl.richHtml ? '<div class="rich-text-content">' + bl.richHtml + '</div>' : '<p class="el-text-body">' + esc(bl.text) + '</p>';
+        inner = '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading ' + (bl.accentHeading ? 'is-accent' : '') + '"' + hCol + '>' + esc(bl.heading) + '</h3>' : '') + bodyHtml + '</div>';
+      } else if (bl.type === 'gallery') {
+        const items = bl.items || [];
+        const gap = Number(bl.gap ?? 16);
+        const fStyle = frameStyle(bl.aspect || '4/3', '', bl.imgFit || 'cover');
+        const cards = items.map(it => '<figure class="media-item"><div class="media-frame" style="' + fStyle + '">' + visual(it.imageUrl, it.svg, it.caption, true) + '</div>' + (it.caption ? '<figcaption class="media-caption">' + esc(it.caption) + '</figcaption>' : '') + '</figure>').join('');
+        if (bl.displayMode === 'carousel') {
+          const pv = Math.max(1, Math.min(3, Number(bl.slidesPerView) || 1));
+          const maxI = Math.max(0, items.length - pv);
+          const colCss = pv === 1 ? '100%' : 'calc((100% - ' + ((pv - 1) * gap) + 'px) / ' + pv + ')';
+          const dots = maxI > 0 ? Array.from({ length: maxI + 1 }).map((_, di) => '<button type="button" class="el-carousel-dot' + (di === 0 ? ' active' : '') + '" data-car-dot="' + di + '" aria-label="Slide ' + (di + 1) + '"></button>').join('') : '';
+          inner = '<div class="el-carousel" data-car-idx="0" data-car-pv="' + pv + '" data-car-gap="' + gap + '" data-car-max="' + maxI + '"><div class="el-carousel-viewport"><div class="el-carousel-track" style="grid-auto-columns:' + colCss + ';gap:' + gap + 'px;">' + cards + '</div></div>' + (maxI > 0 ? '<div class="el-carousel-bar"><div class="el-carousel-dots">' + dots + '</div><div style="display:flex;gap:.35rem;"><button type="button" class="el-carousel-btn" data-car-nav="-1" aria-label="Precedente">←</button><button type="button" class="el-carousel-btn" data-car-nav="1" aria-label="Successiva">→</button></div></div>' : '') + '</div>';
+        } else {
+          const cols = Math.max(1, Math.min(5, Number(bl.columns) || 3));
+          inner = '<div class="el-gallery-grid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));gap:' + gap + 'px;">' + cards + '</div>';
+        }
+      } else if (bl.type === 'accordion') {
+        const allowM = bl.allowMultiple ? '1' : '0';
+        inner = '<div class="el-accordion align-' + esc(bl.align || 'left') + '" data-acc-multi="' + allowM + '" style="--block-width:' + esc(bl.width || '100%') + ';">' + (bl.items || []).map((it, idx) => '<div class="el-acc-item' + (bl.firstOpen !== false && idx === 0 ? ' open' : '') + '"><button type="button" class="el-acc-trigger"><span>' + esc(it.title) + '</span><span class="el-acc-arrow">▾</span></button><div class="el-acc-body">' + esc(it.content) + '</div></div>').join('') + '</div>';
+      } else if (bl.type === 'tabs') {
+        const isV = bl.orientation === 'vertical';
+        const items = bl.items || [];
+        inner = '<div class="el-tabs align-' + esc(bl.align || 'left') + (isV ? ' is-vertical' : '') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="el-tabs-list" role="tablist">' + items.map((it, idx) => '<button type="button" class="el-tab-btn' + (idx === 0 ? ' active' : '') + '" data-tab-idx="' + idx + '">' + esc(it.label) + '</button>').join('') + '</div><div>' + items.map((it, idx) => '<div class="el-tab-panel' + (idx === 0 ? ' active' : '') + '" data-tab-panel="' + idx + '">' + (it.title ? '<h4 class="el-text-heading">' + esc(it.title) + '</h4>' : '') + '<p class="el-text-body" style="color:var(--text-secondary);">' + esc(it.content) + '</p></div>').join('') + '</div></div>';
+      } else if (bl.type === 'map') {
+        const custom = String(bl.customEmbedUrl || '').trim();
+        const src = /^https?:\\/\\//i.test(custom) ? custom : buildOsmUrl(bl.lat, bl.lng, bl.zoom);
+        const ext = 'https://www.openstreetmap.org/?mlat=' + (Number(bl.lat) || 41.9028) + '&mlon=' + (Number(bl.lng) || 12.4964) + '#map=' + (Number(bl.zoom) || 13) + '/' + (Number(bl.lat) || 41.9028) + '/' + (Number(bl.lng) || 12.4964);
+        inner = '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="el-map-wrap" style="height:' + Math.max(180, Number(bl.height) || 360) + 'px;"><iframe src="' + esc(src) + '" title="' + esc(bl.address || 'Mappa') + '" loading="lazy"></iframe></div><div class="el-map-foot"><span>' + esc(bl.caption || bl.address || '') + '</span><a href="' + esc(ext) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent-color);text-decoration:underline;">Apri mappa ↗</a></div></figure>';
+      } else if (bl.type === 'form') {
+        const compact = bl.preset === 'newsletter' && !bl.showName && !bl.showMessage;
+        const fAttr = 'data-form-block="' + bIdx + '" data-to="' + esc(bl.recipientEmail || '') + '" data-endpoint="' + esc(bl.endpointUrl || '') + '" data-success="' + esc(bl.successMessage || 'Grazie! Messaggio inviato.') + '" data-title="' + esc(bl.title || '') + '"';
+        const fields = compact
+          ? '<div style="display:flex;gap:.5rem;flex-wrap:wrap;"><input class="el-form-field" style="flex:1;min-width:180px;" type="email" name="email" required placeholder="La tua email..."><button type="submit" class="btn-primary">' + esc(bl.submitLabel || 'Iscriviti') + '</button></div>'
+          : '<div class="el-form-grid" style="' + (bl.showName ? '' : 'grid-template-columns:1fr;') + '">' + (bl.showName ? '<div><label class="el-form-label">Nome</label><input class="el-form-field" type="text" name="name" placeholder="Il tuo nome"></div>' : '') + '<div><label class="el-form-label">Email *</label><input class="el-form-field" type="email" name="email" required placeholder="nome@esempio.it"></div></div>' + (bl.showSubject ? '<div style="margin-top:.75rem;"><label class="el-form-label">Oggetto</label><input class="el-form-field" type="text" name="subject" placeholder="Oggetto"></div>' : '') + (bl.showMessage ? '<div style="margin-top:.75rem;"><label class="el-form-label">Messaggio</label><textarea class="el-form-field" name="message" rows="4" placeholder="Scrivi il tuo messaggio..."></textarea></div>' : '') + (bl.showPrivacy ? '<label style="display:flex;align-items:flex-start;gap:.5rem;margin-top:.75rem;font-size:12px;color:var(--text-secondary);"><input type="checkbox" name="privacy" required style="margin-top:3px;"><span>Acconsento al trattamento dei dati per rispondere alla mia richiesta.</span></label>' : '') + '<div style="margin-top:.85rem;"><button type="submit" class="btn-primary">' + esc(bl.submitLabel || 'Invia messaggio') + '</button></div>';
+        inner = '<div class="el-form-box align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '680px') + ';">' + (bl.title ? '<h3 class="el-text-heading">' + esc(bl.title) + '</h3>' : '') + (bl.subtitle ? '<p style="font-size:13px;color:var(--text-secondary);margin-bottom:1rem;">' + esc(bl.subtitle) + '</p>' : '') + '<form class="el-form" ' + fAttr + '>' + fields + '<div class="el-form-msg" style="margin-top:.75rem;font-size:13px;font-weight:500;"></div></form></div>';
       } else if (bl.type === 'buttons') {
-        inner = '<div class="el-buttons-row align-' + esc(bl.align || 'left') + '">' + (bl.items || []).map(renderActionBtn).join('') + '</div>';
+        const l = bl.layout || {};
+        const lStyle = (l.direction === 'column' ? 'flex-direction:column;' : '') + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '') + (l.alignItems ? 'align-items:' + esc(l.alignItems) + ';' : '');
+        inner = '<div class="el-buttons-row align-' + esc(bl.align || 'left') + '"' + (lStyle ? ' style="' + lStyle + '"' : '') + '>' + (bl.items || []).map(renderActionBtn).join('') + '</div>';
       } else if (bl.type === 'video') {
         inner = '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';">' + videoHtml(bl) + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>';
       } else if (bl.type === 'spacer') {
@@ -399,8 +595,17 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
           : '<a href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" class="callout-link">' + esc(bl.linkText || 'Apri link ↗') + '</a>';
         inner = '<aside class="media-callout align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div><div style="font-weight:600;margin-bottom:2px;">' + esc(bl.title) + '</div><div style="font-size:12px;color:var(--text-secondary);">' + esc(bl.subtitle) + '</div></div>' + actionEl + '</aside>';
       }
-      return inner ? '<div class="block-wrap"' + (mStyle ? ' style="' + mStyle + '"' : '') + '>' + inner + '</div>' : '';
+      return wrapBlockSurface(bl, inner);
     }).join('');
+    const initScrollMotions = () => {
+      const els = stageEl.querySelectorAll('.el-motion.motion-hidden');
+      if (!els.length) return;
+      if (typeof IntersectionObserver === 'undefined') { els.forEach(el => { el.classList.remove('motion-hidden'); el.classList.add('motion-visible'); }); return; }
+      const io = new IntersectionObserver(entries => {
+        entries.forEach(en => { if (en.isIntersecting) { en.target.classList.remove('motion-hidden'); en.target.classList.add('motion-visible'); io.unobserve(en.target); } });
+      }, { threshold: 0.1 });
+      els.forEach(el => io.observe(el));
+    };
     const setHash = h => { if (history.replaceState) history.replaceState(null, '', h ? '#' + h : location.pathname + location.search); };
     function navigateByHash(raw) {
       const h = String(raw || '').replace(/^#/, '').trim();
@@ -433,8 +638,65 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     stageEl.addEventListener('click', e => {
       const navBtn = e.target.closest('[data-nav-hash]');
       if (navBtn) { e.preventDefault(); navigateByHash(navBtn.dataset.navHash); return; }
+      const accBtn = e.target.closest('.el-acc-trigger');
+      if (accBtn) {
+        const item = accBtn.closest('.el-acc-item'), root = accBtn.closest('.el-accordion');
+        const wasOpen = item.classList.contains('open');
+        if (root && root.dataset.accMulti !== '1') root.querySelectorAll('.el-acc-item').forEach(x => x.classList.remove('open'));
+        if (!wasOpen) item.classList.add('open'); else item.classList.remove('open');
+        return;
+      }
+      const tabBtn = e.target.closest('.el-tab-btn');
+      if (tabBtn) {
+        const root = tabBtn.closest('.el-tabs'), idx = tabBtn.dataset.tabIdx;
+        root.querySelectorAll('.el-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tabIdx === idx));
+        root.querySelectorAll('.el-tab-panel').forEach(p => p.classList.toggle('active', p.dataset.tabPanel === idx));
+        return;
+      }
+      const carBtn = e.target.closest('[data-car-nav],[data-car-dot]');
+      if (carBtn) {
+        const car = carBtn.closest('.el-carousel');
+        const pv = Number(car.dataset.carPv) || 1, gap = Number(car.dataset.carGap) || 16, max = Number(car.dataset.carMax) || 0;
+        let idx = Number(car.dataset.carIdx) || 0;
+        if (carBtn.dataset.carDot != null) idx = Number(carBtn.dataset.carDot);
+        else idx = (idx + Number(carBtn.dataset.carNav) + (max + 1)) % (max + 1);
+        car.dataset.carIdx = String(idx);
+        const track = car.querySelector('.el-carousel-track');
+        if (track) track.style.transform = 'translateX(calc(-' + idx + ' * (' + (100 / pv) + '% + ' + ((gap * (pv - 1)) / pv) + 'px)))';
+        car.querySelectorAll('.el-carousel-dot').forEach(d => d.classList.toggle('active', Number(d.dataset.carDot) === idx));
+        return;
+      }
       const img = e.target.closest('img[data-lb]');
       if (img) openLb(img.dataset.lb);
+    });
+    stageEl.addEventListener('submit', async e => {
+      const form = e.target.closest('.el-form'); if (!form) return;
+      e.preventDefault();
+      const fd = new FormData(form);
+      const email = String(fd.get('email') || '').trim();
+      const name = String(fd.get('name') || '').trim();
+      const subject = String(fd.get('subject') || '').trim();
+      const message = String(fd.get('message') || '').trim();
+      const msgEl = form.querySelector('.el-form-msg');
+      const ep = form.dataset.endpoint || '';
+      if (ep && /^https?:\\/\\//i.test(ep)) {
+        try {
+          const r = await fetch(ep, { method:'POST', headers:{ 'Content-Type':'application/json', Accept:'application/json' }, body:JSON.stringify({ name, email, subject: subject || form.dataset.title, message }) });
+          if (!r.ok) throw new Error('err');
+          form.reset(); if (msgEl) { msgEl.style.color = 'var(--accent-color)'; msgEl.textContent = form.dataset.success || 'Inviato!'; }
+          return;
+        } catch {
+          if (msgEl) { msgEl.style.color = '#dc2626'; msgEl.textContent = 'Errore invio modulo.'; }
+          return;
+        }
+      }
+      const to = form.dataset.to || '';
+      if (to) {
+        const sub = encodeURIComponent(subject || form.dataset.title || 'Contatto dal sito');
+        const body = encodeURIComponent((name ? 'Nome: ' + name + '\\n' : '') + 'Email: ' + email + (message ? '\\n\\n' + message : ''));
+        location.href = 'mailto:' + encodeURIComponent(to) + '?subject=' + sub + '&body=' + body;
+      }
+      form.reset(); if (msgEl) { msgEl.style.color = 'var(--accent-color)'; msgEl.textContent = form.dataset.success || 'Grazie!'; }
     });
     gridEl.addEventListener('click', e => {
       const t = e.target.closest('.tag-link'); if (t) { e.stopPropagation(); state.activeTag = state.activeTag === t.dataset.tag ? null : t.dataset.tag; renderNav(); renderIndex(); return; }
@@ -444,7 +706,7 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       const list = [];
       (blocks || []).forEach(b => {
         if (b.type === 'single' && b.imageUrl) list.push({ src: safeHref(b.imageUrl), cap: b.caption || fallbackCap });
-        else if (b.type === 'pair' || b.type === 'grid') (b.items || []).forEach(i => { if ((i.kind || 'image') === 'image' && i.imageUrl) list.push({ src: safeHref(i.imageUrl), cap: i.caption || fallbackCap }); });
+        else if (b.type === 'pair' || b.type === 'grid' || b.type === 'gallery') (b.items || []).forEach(i => { if ((i.kind || 'image') === 'image' && i.imageUrl) list.push({ src: safeHref(i.imageUrl), cap: i.caption || fallbackCap }); });
       });
       return list;
     };
@@ -514,6 +776,7 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
         const homeBlocks = renderBlocksStream(h.blocks || []);
         const blocksSection = homeBlocks ? '<section class="media-stream"' + (heroHtml ? ' style="margin-top:var(--section-gap);"' : '') + '>' + homeBlocks + '</section>' : '';
         stageEl.innerHTML = heroHtml + blocksSection;
+        initScrollMotions();
         return;
       }
       if (state.view === 'info') {
@@ -533,6 +796,7 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       const hasHead = Boolean((p.title || '').trim() || (p.meta || '').trim() || (p.description || '').trim());
       const headHtml = hasHead ? '<header class="project-header">' + (p.title ? '<h1 class="project-title">' + esc(p.title) + '</h1>' : '') + (p.meta ? '<p class="project-meta">' + esc(p.meta) + '</p>' : '') + (p.description ? '<p class="project-description">' + esc(p.description) + '</p>' : '') + '</header>' : '';
       stageEl.innerHTML = '<article>' + headHtml + '<section class="media-stream">' + blocks + '</section></article>';
+      initScrollMotions();
     }
     function renderIndex() {
       if (!DATA.projects || !DATA.projects.length) {
@@ -633,6 +897,12 @@ export async function buildProductionBundle(data: PortfolioData): Promise<{
   const processBlocks = async (slug: string, blocks: PortfolioData['projects'][number]['blocks']) => {
     let n = 1;
     for (const b of blocks || []) {
+      if (b.style?.background?.imageUrl) {
+        b.style.background.imageUrl = await extractImage(
+          b.style.background.imageUrl,
+          `${slug}-bg-${String(n++).padStart(2, '0')}`
+        );
+      }
       if (b.type === 'single' && b.imageUrl) {
         b.imageUrl = await extractImage(b.imageUrl, `${slug}-${String(n++).padStart(2, '0')}`);
       } else if (b.type === 'pair') {
@@ -644,6 +914,12 @@ export async function buildProductionBundle(data: PortfolioData): Promise<{
       } else if (b.type === 'grid') {
         for (const it of b.items || []) {
           if (it.kind === 'image' && it.imageUrl) {
+            it.imageUrl = await extractImage(it.imageUrl, `${slug}-${String(n++).padStart(2, '0')}`);
+          }
+        }
+      } else if (b.type === 'gallery') {
+        for (const it of b.items || []) {
+          if (it.imageUrl) {
             it.imageUrl = await extractImage(it.imageUrl, `${slug}-${String(n++).padStart(2, '0')}`);
           }
         }
@@ -721,6 +997,9 @@ export async function buildStandaloneSingleHtml(data: PortfolioData): Promise<st
 
   const processBlocks = async (blocks: PortfolioData['projects'][number]['blocks']) => {
     for (const b of blocks || []) {
+      if (b.style?.background?.imageUrl) {
+        b.style.background.imageUrl = await inlineIfLocal(b.style.background.imageUrl);
+      }
       if (b.type === 'single' && b.imageUrl) {
         b.imageUrl = await inlineIfLocal(b.imageUrl);
       } else if (b.type === 'pair') {
@@ -730,6 +1009,10 @@ export async function buildStandaloneSingleHtml(data: PortfolioData): Promise<st
       } else if (b.type === 'grid') {
         for (const it of b.items || []) {
           if (it.kind === 'image' && it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
+        }
+      } else if (b.type === 'gallery') {
+        for (const it of b.items || []) {
+          if (it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
         }
       }
     }
