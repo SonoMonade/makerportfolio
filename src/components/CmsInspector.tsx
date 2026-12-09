@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Copy,
   Download,
@@ -8,6 +10,7 @@ import {
   EyeOff,
   FolderSync,
   HardDrive,
+  Home as HomeIcon,
   Image as ImageIcon,
   Monitor,
   Plus,
@@ -26,6 +29,7 @@ import {
   ActionButtonItem,
   AlignOption,
   AspectPreset,
+  BlockOwnerKind,
   ButtonSize,
   ButtonVariant,
   CmsTab,
@@ -36,8 +40,8 @@ import {
   EDITORIAL_SYMBOLS,
   FONT_PRESETS,
   FontFamilyPreset,
-  GridLayoutPreset,
   HomeLayoutPreset,
+  HorizontalSide,
   ImageFitOption,
   MaxWidthPreset,
   MenuItemType,
@@ -47,14 +51,20 @@ import {
   THEME_PRESETS,
   ViewportMode,
 } from '../types/portfolio';
-import { compressImageFile, getPortfolioStats, resolveThemeColors } from '../utils/helpers';
+import {
+  compressImageFile,
+  getPortfolioStats,
+  resolveThemeColors,
+  shiftAlignHorizontal,
+} from '../utils/helpers';
 import { canUseFileSystemAccess } from '../utils/storage';
 
 interface CmsInspectorProps {
   isOpen: boolean;
   data: PortfolioData;
   activeTab: CmsTab;
-  editingProjectIndex: number;
+  /** 'home' when editing Home in Pagine tab, otherwise 'page' */
+  editingPageKind: 'home' | 'page';
   editingPageIndex: number;
   selectedBlockIndex: number | null;
   viewport: ViewportMode;
@@ -71,61 +81,69 @@ interface CmsInspectorProps {
   onTogglePreview: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onSelectProject: (idx: number) => void;
+  onSelectHomeInPages: () => void;
   onSelectPage: (idx: number) => void;
-  onAddNewProject: () => void;
-  onDeleteProject: (idx: number) => void;
   onAddNewPage: () => void;
   onDeletePage: (idx: number) => void;
-  onMoveCollectionItem: (kind: 'project' | 'page', idx: number, dir: -1 | 1) => void;
-  onUpdateOwnerField: (
-    kind: 'project' | 'page',
-    idx: number,
-    patch: Record<string, unknown>
-  ) => void;
-  onUpdateOwnerSlug: (kind: 'project' | 'page', idx: number, slug: string) => void;
+  onMovePage: (idx: number, dir: -1 | 1) => void;
+  onUpdatePageField: (idx: number, patch: Record<string, unknown>) => void;
+  onUpdatePageSlug: (idx: number, slug: string) => void;
   onCopyHash: (slug: string) => void;
-  onAddBlock: (kind: 'project' | 'page', ownerIdx: number, preset: NewBlockPreset) => void;
-  onDuplicateBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => void;
-  onMoveBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number, dir: -1 | 1) => void;
-  onRemoveBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => void;
+  onAddBlock: (kind: BlockOwnerKind, ownerIdx: number, preset: NewBlockPreset) => void;
+  onDuplicateBlock: (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => void;
+  onMoveBlock: (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number, dir: -1 | 1) => void;
+  onRemoveBlock: (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => void;
   onUpdateBlock: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     patch: Partial<ContentBlock>
   ) => void;
   onUpdatePairItem: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     itemIdx: number,
     patch: Record<string, unknown>
   ) => void;
+  onMovePairItem: (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    itemIdx: number,
+    dir: -1 | 1
+  ) => void;
   onUpdateGridItem: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     colIdx: number,
     patch: Record<string, unknown>
   ) => void;
-  onSetGridCols: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number, cols: string) => void;
-  onAddButtonToBlock: (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => void;
+  onMoveGridItem: (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    colIdx: number,
+    dir: -1 | 1
+  ) => void;
+  onSetGridCols: (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number, cols: string) => void;
+  onAddButtonToBlock: (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => void;
   onUpdateButtonItem: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number,
     patch: Partial<ActionButtonItem>
   ) => void;
   onRemoveButtonFromBlock: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number
   ) => void;
   onMoveButtonInBlock: (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number,
@@ -133,6 +151,7 @@ interface CmsInspectorProps {
   ) => void;
   onAddHomeExtraButton: () => void;
   onUpdateHomeExtraButton: (btnIdx: number, patch: Partial<ActionButtonItem>) => void;
+  onMoveHomeExtraButton: (btnIdx: number, dir: -1 | 1) => void;
   onRemoveHomeExtraButton: (btnIdx: number) => void;
   onAddMenuItem: (type: MenuItemType) => void;
   onUpdateMenuItem: (idx: number, patch: Record<string, unknown>) => void;
@@ -149,7 +168,12 @@ interface CmsInspectorProps {
   onAddCvItem: (sIdx: number) => void;
   onRemoveCvItem: (sIdx: number, iIdx: number) => void;
   onMoveCvItem: (sIdx: number, iIdx: number, dir: -1 | 1) => void;
-  onUpdateCvItem: (sIdx: number, iIdx: number, field: 'period' | 'role' | 'org', value: string) => void;
+  onUpdateCvItem: (
+    sIdx: number,
+    iIdx: number,
+    field: 'period' | 'role' | 'org',
+    value: string
+  ) => void;
   onAddContact: () => void;
   onRemoveContact: (cIdx: number) => void;
   onUpdateContact: (cIdx: number, field: 'label' | 'value' | 'href', value: string) => void;
@@ -179,6 +203,13 @@ const btnPrimaryCls =
   'inline-flex items-center justify-center gap-1.5 rounded border border-blue-600 bg-blue-600 px-3 py-1.5 text-[11.5px] font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-40 whitespace-nowrap';
 const btnDangerCls =
   'inline-flex items-center justify-center gap-1 rounded border border-red-200 bg-white px-2 py-1.5 text-[11.5px] font-medium text-red-700 transition-colors hover:border-red-500 hover:bg-red-50 whitespace-nowrap';
+
+function parsePercentWidth(raw?: string, fallback = 100): number {
+  if (!raw) return fallback;
+  const n = parseInt(String(raw).replace(/[^0-9]/g, ''), 10);
+  if (Number.isNaN(n)) return fallback;
+  return Math.max(20, Math.min(100, n));
+}
 
 const ImageControl: React.FC<{
   label: string;
@@ -247,50 +278,130 @@ const AspectSelect: React.FC<{
   </div>
 );
 
-const CropControls: React.FC<{
+const PhotoSizeControls: React.FC<{
+  width?: string;
+  align?: AlignOption;
   aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
+  showAlign?: boolean;
+  onChangeWidth: (val: string) => void;
+  onChangeAlign?: (val: AlignOption) => void;
   onChangeAspect: (val: AspectPreset) => void;
   onChangeHeight: (val: string) => void;
   onChangeFit: (val: ImageFitOption) => void;
-}> = ({ aspect = 'auto', maxHeight, imgFit = 'cover', onChangeAspect, onChangeHeight, onChangeFit }) => (
-  <div className="flex flex-col gap-2">
-    <AspectSelect value={aspect} onChange={onChangeAspect} />
-    <div className="grid grid-cols-2 gap-2">
+}> = ({
+  width = '100%',
+  align = 'left',
+  aspect = 'auto',
+  maxHeight,
+  imgFit = 'cover',
+  showAlign = true,
+  onChangeWidth,
+  onChangeAlign,
+  onChangeAspect,
+  onChangeHeight,
+  onChangeFit,
+}) => {
+  const pct = parsePercentWidth(width, 100);
+  return (
+    <div className="flex flex-col gap-2">
       <div className="flex flex-col gap-1">
-        <label className={labelCls}>Altezza Fissa (px)</label>
+        <div className="flex items-center justify-between">
+          <label className={labelCls}>Grandezza Foto</label>
+          <span className="text-[11px] font-semibold tabular-nums text-neutral-700">{pct}%</span>
+        </div>
         <input
-          type="number"
-          className={inputCls}
-          placeholder="Auto (adattiva)"
-          min={80}
-          max={1400}
-          value={maxHeight || ''}
-          onChange={(e) => onChangeHeight(e.target.value)}
+          type="range"
+          min={25}
+          max={100}
+          step={5}
+          value={pct}
+          onChange={(e) => onChangeWidth(`${e.target.value}%`)}
+          className="w-full accent-blue-600"
         />
+        <div className="flex gap-1">
+          {(['35%', '50%', '75%', '100%'] as const).map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => onChangeWidth(preset)}
+              className={`flex-1 rounded border py-0.5 text-[10.5px] font-medium ${
+                `${pct}%` === preset
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                  : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400'
+              }`}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="flex flex-col gap-1">
-        <label className={labelCls}>Ritaglio</label>
-        <select
-          className={selectCls}
-          value={imgFit}
-          onChange={(e) => onChangeFit(e.target.value as ImageFitOption)}
-        >
-          <option value="cover">Riempi (Cover)</option>
-          <option value="contain">Intera (Contain)</option>
-        </select>
+
+      {showAlign && onChangeAlign && (
+        <div className="flex flex-col gap-1">
+          <label className={labelCls}>Posizione Orizzontale</label>
+          <div className="grid grid-cols-3 gap-1">
+            {(
+              [
+                ['left', 'Sinistra'],
+                ['center', 'Centro'],
+                ['right', 'Destra'],
+              ] as const
+            ).map(([val, lbl]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => onChangeAlign(val)}
+                className={`rounded border py-1 text-[11px] font-medium ${
+                  align === val
+                    ? 'border-blue-600 bg-blue-50 text-blue-700'
+                    : 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <AspectSelect value={aspect} onChange={onChangeAspect} />
+      <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col gap-1">
+          <label className={labelCls}>Altezza Max (px)</label>
+          <input
+            type="number"
+            className={inputCls}
+            placeholder="Auto"
+            min={60}
+            max={1400}
+            value={maxHeight || ''}
+            onChange={(e) => onChangeHeight(e.target.value)}
+          />
+        </div>
+        <div className="flex flex-col gap-1">
+          <label className={labelCls}>Ritaglio</label>
+          <select
+            className={selectCls}
+            value={imgFit}
+            onChange={(e) => onChangeFit(e.target.value as ImageFitOption)}
+          >
+            <option value="cover">Riempi (Cover)</option>
+            <option value="contain">Intera (Contain)</option>
+          </select>
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
   const {
     isOpen,
     data,
     activeTab,
-    editingProjectIndex,
+    editingPageKind,
     editingPageIndex,
     selectedBlockIndex,
     viewport,
@@ -306,7 +417,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
   if (!isOpen) return null;
 
   const tabs: Array<{ id: CmsTab; label: string }> = [
-    { id: 'projects', label: 'Progetti' },
     { id: 'pages', label: 'Pagine' },
     { id: 'menu', label: 'Menu' },
     { id: 'bio', label: 'Bio/CV' },
@@ -314,10 +424,47 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
     { id: 'export', label: 'Drive/Zip' },
   ];
 
-  const renderBlocksInspector = (kind: 'project' | 'page', ownerIdx: number, blocks: ContentBlock[]) => (
+  const renderBlocksInspector = (kind: BlockOwnerKind, ownerIdx: number, blocks: ContentBlock[]) => (
     <div className="flex flex-col gap-3">
       {blocks.map((b, bIdx) => {
         const isHighlighted = selectedBlockIndex === bIdx;
+        const hasAlign =
+          b.type === 'single' ||
+          b.type === 'text' ||
+          b.type === 'video' ||
+          b.type === 'buttons' ||
+          b.type === 'spacer' ||
+          b.type === 'callout';
+        const curAlign: AlignOption =
+          hasAlign && 'align' in b && b.align
+            ? b.align
+            : b.type === 'spacer'
+            ? 'center'
+            : 'left';
+
+        const handleHorizontalShift = (dir: -1 | 1) => {
+          if (hasAlign) {
+            const nextAlign = shiftAlignHorizontal(
+              curAlign,
+              dir,
+              b.type === 'spacer' ? 'center' : 'left'
+            );
+            props.onUpdateBlock(kind, ownerIdx, bIdx, { align: nextAlign } as Partial<ContentBlock>);
+          } else if (b.type === 'pair') {
+            props.onMovePairItem(kind, ownerIdx, bIdx, 0, 1);
+          } else if (b.type === 'grid' && b.items.length > 1) {
+            const items = [...b.items];
+            if (dir === -1) {
+              const first = items.shift();
+              if (first) items.push(first);
+            } else {
+              const last = items.pop();
+              if (last) items.unshift(last);
+            }
+            props.onUpdateBlock(kind, ownerIdx, bIdx, { items } as Partial<ContentBlock>);
+          }
+        };
+
         return (
           <div
             key={bIdx}
@@ -328,40 +475,50 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                 : 'border-neutral-200 bg-neutral-50'
             }`}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-neutral-800">
-                Sezione {bIdx + 1}:{' '}
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-xs font-semibold text-neutral-800">
+                #{bIdx + 1}{' '}
                 {b.type === 'single'
-                  ? 'Immagine Singola'
+                  ? 'Foto Singola'
                   : b.type === 'pair'
                   ? '2 Colonne'
                   : b.type === 'grid'
-                  ? 'Griglia Multi-Colonna'
+                  ? 'Griglia'
                   : b.type === 'text'
                   ? 'Testo'
                   : b.type === 'buttons'
-                  ? 'Bottoni / CTA'
+                  ? 'Bottoni'
                   : b.type === 'video'
-                  ? 'Video Embed'
+                  ? 'Video'
                   : b.type === 'spacer'
-                  ? 'Simbolo / Separatore'
+                  ? 'Simbolo / Linea'
                   : 'Box Link'}
               </span>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
-                  title="Duplica"
-                  onClick={() => props.onDuplicateBlock(kind, ownerIdx, bIdx)}
-                  className={`${btnCls} px-1.5 py-1`}
+                  title="Sposta a sinistra"
+                  disabled={hasAlign && curAlign === 'left'}
+                  onClick={() => handleHorizontalShift(-1)}
+                  className={`${btnCls} px-1 py-1`}
                 >
-                  <Copy className="h-3 w-3" />
+                  <ArrowLeft className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  title="Sposta a destra"
+                  disabled={hasAlign && curAlign === 'right'}
+                  onClick={() => handleHorizontalShift(1)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <ArrowRight className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
                   title="Sposta su"
                   disabled={bIdx === 0}
                   onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, -1)}
-                  className={`${btnCls} px-1.5 py-1`}
+                  className={`${btnCls} px-1 py-1`}
                 >
                   <ArrowUp className="h-3 w-3" />
                 </button>
@@ -370,15 +527,23 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   title="Sposta giù"
                   disabled={bIdx === blocks.length - 1}
                   onClick={() => props.onMoveBlock(kind, ownerIdx, bIdx, 1)}
-                  className={`${btnCls} px-1.5 py-1`}
+                  className={`${btnCls} px-1 py-1`}
                 >
                   <ArrowDown className="h-3 w-3" />
                 </button>
                 <button
                   type="button"
+                  title="Duplica"
+                  onClick={() => props.onDuplicateBlock(kind, ownerIdx, bIdx)}
+                  className={`${btnCls} px-1 py-1`}
+                >
+                  <Copy className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
                   title="Elimina"
                   onClick={() => props.onRemoveBlock(kind, ownerIdx, bIdx)}
-                  className={`${btnDangerCls} px-1.5 py-1`}
+                  className={`${btnDangerCls} px-1 py-1`}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -387,50 +552,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
             {b.type === 'single' && (
               <>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Larghezza</label>
-                    <select
-                      className={selectCls}
-                      value={b.width || '100%'}
-                      onChange={(e) =>
-                        props.onUpdateBlock(kind, ownerIdx, bIdx, { width: e.target.value })
-                      }
-                    >
-                      <option value="100%">100%</option>
-                      <option value="75%">75%</option>
-                      <option value="50%">50%</option>
-                    </select>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Allineamento</label>
-                    <select
-                      className={selectCls}
-                      value={b.align || 'left'}
-                      onChange={(e) =>
-                        props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                          align: e.target.value as AlignOption,
-                        })
-                      }
-                    >
-                      <option value="left">Sinistra</option>
-                      <option value="center">Centro</option>
-                      <option value="right">Destra</option>
-                    </select>
-                  </div>
-                </div>
-                <CropControls
-                  aspect={b.aspect}
-                  maxHeight={b.maxHeight}
-                  imgFit={b.imgFit}
-                  onChangeAspect={(val) =>
-                    props.onUpdateBlock(kind, ownerIdx, bIdx, { aspect: val })
-                  }
-                  onChangeHeight={(val) =>
-                    props.onUpdateBlock(kind, ownerIdx, bIdx, { maxHeight: val })
-                  }
-                  onChangeFit={(val) => props.onUpdateBlock(kind, ownerIdx, bIdx, { imgFit: val })}
-                />
                 <ImageControl
                   label="Immagine"
                   value={b.imageUrl}
@@ -449,38 +570,101 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   <input
                     type="text"
                     className={inputCls}
+                    placeholder="Scrivi didascalia della foto..."
                     value={b.caption || ''}
                     onChange={(e) =>
                       props.onUpdateBlock(kind, ownerIdx, bIdx, { caption: e.target.value })
                     }
                   />
                 </div>
+                <PhotoSizeControls
+                  width={b.width || '100%'}
+                  align={b.align || 'left'}
+                  aspect={b.aspect}
+                  maxHeight={b.maxHeight}
+                  imgFit={b.imgFit}
+                  onChangeWidth={(val) => props.onUpdateBlock(kind, ownerIdx, bIdx, { width: val })}
+                  onChangeAlign={(val) => props.onUpdateBlock(kind, ownerIdx, bIdx, { align: val })}
+                  onChangeAspect={(val) =>
+                    props.onUpdateBlock(kind, ownerIdx, bIdx, { aspect: val })
+                  }
+                  onChangeHeight={(val) =>
+                    props.onUpdateBlock(kind, ownerIdx, bIdx, { maxHeight: val })
+                  }
+                  onChangeFit={(val) => props.onUpdateBlock(kind, ownerIdx, bIdx, { imgFit: val })}
+                />
               </>
             )}
 
             {b.type === 'pair' && (
               <>
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Proporzione Colonne</label>
-                  <select
-                    className={selectCls}
-                    value={b.ratio || '1fr 1fr'}
-                    onChange={(e) =>
-                      props.onUpdateBlock(kind, ownerIdx, bIdx, { ratio: e.target.value })
-                    }
-                  >
-                    <option value="1fr 1fr">50% / 50%</option>
-                    <option value="2fr 1fr">66% / 33%</option>
-                    <option value="1fr 2fr">33% / 66%</option>
-                  </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label className={labelCls}>Proporzione Colonne</label>
+                    <select
+                      className={selectCls}
+                      value={b.ratio || '1fr 1fr'}
+                      onChange={(e) =>
+                        props.onUpdateBlock(kind, ownerIdx, bIdx, { ratio: e.target.value })
+                      }
+                    >
+                      <option value="1fr 1fr">50% / 50%</option>
+                      <option value="2fr 1fr">66% / 33%</option>
+                      <option value="1fr 2fr">33% / 66%</option>
+                    </select>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={labelCls}>Spazio tra Colonne</label>
+                    <select
+                      className={selectCls}
+                      value={b.gap ?? ''}
+                      onChange={(e) =>
+                        props.onUpdateBlock(kind, ownerIdx, bIdx, {
+                          gap: e.target.value || undefined,
+                        })
+                      }
+                    >
+                      <option value="">Predefinito ({data.theme.columnGap ?? 16}px)</option>
+                      <option value="0px">0px (Unite)</option>
+                      <option value="6px">6px (Minimo)</option>
+                      <option value="12px">12px (Stretto)</option>
+                      <option value="20px">20px (Medio)</option>
+                      <option value="32px">32px (Ampio)</option>
+                    </select>
+                  </div>
                 </div>
                 {b.items.map((item, iIdx) => (
                   <div
                     key={iIdx}
                     className="flex flex-col gap-2 border-t border-neutral-200 pt-2.5"
                   >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-neutral-700">
+                        {iIdx === 0 ? 'Colonna Sinistra' : 'Colonna Destra'}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={iIdx === 0}
+                          title="Sposta a sinistra"
+                          onClick={() => props.onMovePairItem(kind, ownerIdx, bIdx, iIdx, -1)}
+                          className={`${btnCls} px-1 py-0.5`}
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={iIdx === b.items.length - 1}
+                          title="Sposta a destra"
+                          onClick={() => props.onMovePairItem(kind, ownerIdx, bIdx, iIdx, 1)}
+                          className={`${btnCls} px-1 py-0.5`}
+                        >
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </div>
                     <ImageControl
-                      label={iIdx === 0 ? 'Colonna Sinistra' : 'Colonna Destra'}
+                      label="Immagine"
                       value={item.imageUrl}
                       maxDimension={1400}
                       onChangeUrl={(url) =>
@@ -493,10 +677,29 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       }
                       onNotify={props.onNotify}
                     />
-                    <CropControls
+                    <input
+                      type="text"
+                      className={inputCls}
+                      placeholder={`Didascalia foto ${iIdx + 1}...`}
+                      value={item.caption || ''}
+                      onChange={(e) =>
+                        props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, {
+                          caption: e.target.value,
+                        })
+                      }
+                    />
+                    <PhotoSizeControls
+                      width={item.width || '100%'}
+                      align={item.align || 'left'}
                       aspect={item.aspect}
                       maxHeight={item.maxHeight}
                       imgFit={item.imgFit}
+                      onChangeWidth={(val) =>
+                        props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, { width: val })
+                      }
+                      onChangeAlign={(val) =>
+                        props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, { align: val })
+                      }
                       onChangeAspect={(val) =>
                         props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, { aspect: val })
                       }
@@ -507,17 +710,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                         props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, { imgFit: val })
                       }
                     />
-                    <input
-                      type="text"
-                      className={inputCls}
-                      placeholder={`Didascalia ${iIdx + 1}`}
-                      value={item.caption || ''}
-                      onChange={(e) =>
-                        props.onUpdatePairItem(kind, ownerIdx, bIdx, iIdx, {
-                          caption: e.target.value,
-                        })
-                      }
-                    />
                   </div>
                 ))}
               </>
@@ -525,7 +717,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
             {b.type === 'grid' && (
               <>
-                <div className="grid grid-cols-[1fr_92px] gap-2">
+                <div className="grid grid-cols-[1fr_115px] gap-2">
                   <div className="flex flex-col gap-1">
                     <label className={labelCls}>Struttura Colonne</label>
                     <select
@@ -541,17 +733,20 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Spazio</label>
+                    <label className={labelCls}>Spazio Colonne</label>
                     <select
                       className={selectCls}
-                      value={b.gap || '1.5rem'}
+                      value={b.gap ?? ''}
                       onChange={(e) =>
                         props.onUpdateBlock(kind, ownerIdx, bIdx, { gap: e.target.value })
                       }
                     >
-                      <option value="0.75rem">Stretto</option>
-                      <option value="1.5rem">Medio</option>
-                      <option value="2.5rem">Ampio</option>
+                      <option value="0px">0px (Unite)</option>
+                      <option value="6px">6px</option>
+                      <option value="12px">12px</option>
+                      <option value="16px">16px</option>
+                      <option value="1.5rem">24px</option>
+                      <option value="2.5rem">40px</option>
                     </select>
                   </div>
                 </div>
@@ -560,22 +755,42 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                     key={cIdx}
                     className="flex flex-col gap-2 border-t border-neutral-200 pt-2.5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-neutral-700">
                         Colonna {cIdx + 1}
                       </span>
-                      <select
-                        className="rounded border border-neutral-200 bg-white px-2 py-0.5 text-[11px]"
-                        value={col.kind || 'image'}
-                        onChange={(e) =>
-                          props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, {
-                            kind: e.target.value as 'image' | 'text',
-                          })
-                        }
-                      >
-                        <option value="image">Immagine</option>
-                        <option value="text">Testo</option>
-                      </select>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={cIdx === 0}
+                          title="Sposta colonna a sinistra"
+                          onClick={() => props.onMoveGridItem(kind, ownerIdx, bIdx, cIdx, -1)}
+                          className={`${btnCls} px-1 py-0.5`}
+                        >
+                          <ArrowLeft className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cIdx === b.items.length - 1}
+                          title="Sposta colonna a destra"
+                          onClick={() => props.onMoveGridItem(kind, ownerIdx, bIdx, cIdx, 1)}
+                          className={`${btnCls} px-1 py-0.5`}
+                        >
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                        <select
+                          className="rounded border border-neutral-200 bg-white px-2 py-0.5 text-[11px]"
+                          value={col.kind || 'image'}
+                          onChange={(e) =>
+                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, {
+                              kind: e.target.value as 'image' | 'text',
+                            })
+                          }
+                        >
+                          <option value="image">Immagine</option>
+                          <option value="text">Testo</option>
+                        </select>
+                      </div>
                     </div>
 
                     {col.kind === 'text' ? (
@@ -619,10 +834,29 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                           }
                           onNotify={props.onNotify}
                         />
-                        <CropControls
+                        <input
+                          type="text"
+                          className={inputCls}
+                          placeholder="Didascalia foto..."
+                          value={col.caption || ''}
+                          onChange={(e) =>
+                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, {
+                              caption: e.target.value,
+                            })
+                          }
+                        />
+                        <PhotoSizeControls
+                          width={col.width || '100%'}
+                          align={col.align || 'left'}
                           aspect={col.aspect}
                           maxHeight={col.maxHeight}
                           imgFit={col.imgFit}
+                          onChangeWidth={(val) =>
+                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, { width: val })
+                          }
+                          onChangeAlign={(val) =>
+                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, { align: val })
+                          }
                           onChangeAspect={(val) =>
                             props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, { aspect: val })
                           }
@@ -631,17 +865,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                           }
                           onChangeFit={(val) =>
                             props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, { imgFit: val })
-                          }
-                        />
-                        <input
-                          type="text"
-                          className={inputCls}
-                          placeholder="Didascalia"
-                          value={col.caption || ''}
-                          onChange={(e) =>
-                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, {
-                              caption: e.target.value,
-                            })
                           }
                         />
                       </>
@@ -736,23 +959,25 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
+                          title="Sposta a sinistra"
                           disabled={btnIdx === 0}
                           onClick={() =>
                             props.onMoveButtonInBlock(kind, ownerIdx, bIdx, btnIdx, -1)
                           }
                           className={`${btnCls} px-1 py-0.5`}
                         >
-                          <ArrowUp className="h-3 w-3" />
+                          <ArrowLeft className="h-3 w-3" />
                         </button>
                         <button
                           type="button"
+                          title="Sposta a destra"
                           disabled={btnIdx === b.items.length - 1}
                           onClick={() =>
                             props.onMoveButtonInBlock(kind, ownerIdx, bIdx, btnIdx, 1)
                           }
                           className={`${btnCls} px-1 py-0.5`}
                         >
-                          <ArrowDown className="h-3 w-3" />
+                          <ArrowRight className="h-3 w-3" />
                         </button>
                         <button
                           type="button"
@@ -924,10 +1149,10 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <input
                         type="number"
                         className={inputCls}
-                        value={b.height || 40}
+                        value={b.height || 32}
                         onChange={(e) =>
                           props.onUpdateBlock(kind, ownerIdx, bIdx, {
-                            height: Number(e.target.value) || 40,
+                            height: Number(e.target.value) || 0,
                           })
                         }
                       />
@@ -1069,7 +1294,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   <input
                     type="text"
                     className={inputCls}
-                    placeholder="https://..."
+                    placeholder="https://... oppure #pagina"
                     value={b.linkUrl || ''}
                     onChange={(e) =>
                       props.onUpdateBlock(kind, ownerIdx, bIdx, { linkUrl: e.target.value })
@@ -1078,19 +1303,56 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                 </div>
               </>
             )}
+
+            {/* Per-section fine spacing controls */}
+            <div className="grid grid-cols-2 gap-2 border-t border-neutral-200 pt-2">
+              <div className="flex flex-col gap-0.5">
+                <label className={labelCls}>Spazio Sopra (px)</label>
+                <input
+                  type="number"
+                  className={inputCls}
+                  placeholder="0"
+                  min={-40}
+                  max={160}
+                  value={b.marginTop ?? ''}
+                  onChange={(e) =>
+                    props.onUpdateBlock(kind, ownerIdx, bIdx, {
+                      marginTop: e.target.value === '' ? undefined : Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <label className={labelCls}>Spazio Sotto (px)</label>
+                <input
+                  type="number"
+                  className={inputCls}
+                  placeholder="0"
+                  min={-40}
+                  max={160}
+                  value={b.marginBottom ?? ''}
+                  onChange={(e) =>
+                    props.onUpdateBlock(kind, ownerIdx, bIdx, {
+                      marginBottom: e.target.value === '' ? undefined : Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+            </div>
           </div>
         );
       })}
     </div>
   );
 
-  const renderAddBlockButtons = (kind: 'project' | 'page', ownerIdx: number) => (
+  const renderAddBlockButtons = (kind: BlockOwnerKind, ownerIdx: number) => (
     <div className="flex flex-wrap gap-1.5">
       {(
         [
           ['single', '+ 1 Colonna'],
           ['pair', '+ 2 Colonne'],
           ['grid3', '+ 3 Colonne'],
+          ['grid4', '+ 4 Colonne'],
           ['textImage', '+ Testo/Foto'],
           ['text', '+ Testo'],
           ['buttons', '+ Bottoni'],
@@ -1114,7 +1376,9 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
   const stats = getPortfolioStats(data);
   const fsSupported = canUseFileSystemAccess();
-  const allTags = Array.from(new Set(data.projects.flatMap((p) => p.tags || [])));
+  const isEditingHome = editingPageKind === 'home' || data.customPages.length === 0;
+  const safePgIdx = Math.max(0, Math.min(editingPageIndex, Math.max(0, data.customPages.length - 1)));
+  const activeCustomPage = data.customPages[safePgIdx];
 
   return (
     <>
@@ -1191,7 +1455,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
         </div>
       </div>
 
-      {/* RIGHT ELEMENTOR INSPECTOR DRAWER */}
+      {/* RIGHT VISUAL INSPECTOR DRAWER */}
       <aside
         aria-label="Visual Builder Inspector"
         className="fixed right-0 top-0 z-[1000] flex h-screen w-[405px] max-w-full flex-col border-l border-neutral-200 bg-white text-neutral-900 shadow-[-8px_0_30px_rgba(0,0,0,0.08)]"
@@ -1214,8 +1478,8 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="grid grid-cols-6 border-b border-neutral-200 bg-neutral-50">
+        {/* 5 Clean Tabs (No Progetti tab) */}
+        <div className="grid grid-cols-5 border-b border-neutral-200 bg-neutral-50">
           {tabs.map((tab) => (
             <button
               key={tab.id}
@@ -1234,302 +1498,386 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
         {/* Scrollable Body */}
         <div className="cms-scroll flex flex-1 flex-col gap-4 overflow-y-auto p-4">
-          {/* TAB 1: PROGETTI */}
-          {activeTab === 'projects' &&
-            (data.projects.length === 0 ? (
-              <div className="flex flex-col gap-3 rounded-md border border-neutral-200 bg-neutral-50 p-4">
-                <div className="text-xs font-semibold text-neutral-900">
-                  Progetti Portfolio (0)
-                </div>
-                <p className="text-xs leading-relaxed text-neutral-600">
-                  Il sito parte pulito con le sole pagine base e la grafica. Crea il tuo primo
-                  progetto da qui e componilo a sezioni modulari.
-                </p>
-                <button type="button" onClick={props.onAddNewProject} className={btnPrimaryCls}>
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Crea Primo Progetto</span>
-                </button>
-              </div>
-            ) : (
-              (() => {
-                const pIdx = Math.min(editingProjectIndex, data.projects.length - 1);
-                const proj = data.projects[pIdx];
-                return (
-                  <>
-                    <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold tabular-nums">
-                          Progetto ({pIdx + 1}/{data.projects.length})
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={pIdx === 0}
-                            onClick={() => props.onMoveCollectionItem('project', pIdx, -1)}
-                            title="Sposta prima nell'indice"
-                            className={`${btnCls} px-1.5 py-1`}
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pIdx === data.projects.length - 1}
-                            onClick={() => props.onMoveCollectionItem('project', pIdx, 1)}
-                            title="Sposta dopo nell'indice"
-                            className={`${btnCls} px-1.5 py-1`}
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={props.onAddNewProject}
-                            className={`${btnPrimaryCls} px-2 py-1`}
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>Nuovo</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onDeleteProject(pIdx)}
-                            title="Elimina progetto"
-                            className={`${btnDangerCls} px-1.5 py-1`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <select
-                        className={selectCls}
-                        value={pIdx}
-                        onChange={(e) => props.onSelectProject(Number(e.target.value))}
-                      >
-                        {data.projects.map((p, i) => (
-                          <option key={p.id} value={i}>
-                            {i + 1}. {p.title}
-                            {p.status === 'draft' ? ' [Bozza]' : ''}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <select
-                          className="rounded border border-neutral-200 bg-white px-2 py-1 text-[11px]"
-                          value={proj.status || 'published'}
-                          onChange={(e) =>
-                            props.onUpdateOwnerField('project', pIdx, {
-                              status: e.target.value as PublishStatus,
-                            })
-                          }
-                        >
-                          <option value="published">Pubblicato</option>
-                          <option value="draft">Bozza (nascosto)</option>
-                        </select>
+          {/* TAB 1: PAGINE (Include Home + tutte le pagine personalizzate) */}
+          {activeTab === 'pages' && (
+            <>
+              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold tabular-nums">
+                    Pagine del Sito ({data.customPages.length + 1})
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {!isEditingHome && activeCustomPage && (
+                      <>
                         <button
                           type="button"
-                          onClick={() => props.onCopyHash(proj.id)}
-                          className={`${btnCls} px-2 py-1 text-[11px]`}
+                          disabled={safePgIdx === 0}
+                          onClick={() => props.onMovePage(safePgIdx, -1)}
+                          title="Sposta su"
+                          className={`${btnCls} px-1.5 py-1`}
                         >
-                          Copia #{proj.id}
+                          <ArrowUp className="h-3 w-3" />
                         </button>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Titolo Progetto</label>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        value={proj.title}
-                        onChange={(e) =>
-                          props.onUpdateOwnerField('project', pIdx, { title: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Slug URL (#ancora)</label>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        value={proj.id}
-                        onChange={(e) => props.onUpdateOwnerSlug('project', pIdx, e.target.value)}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Sottotitolo / Anno</label>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        value={proj.meta}
-                        onChange={(e) =>
-                          props.onUpdateOwnerField('project', pIdx, { meta: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Tag (separati da virgola)</label>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        value={(proj.tags || []).join(', ')}
-                        onChange={(e) =>
-                          props.onUpdateOwnerField('project', pIdx, {
-                            tags: e.target.value
-                              .split(',')
-                              .map((t) => t.trim().toLowerCase())
-                              .filter(Boolean),
-                          })
-                        }
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Descrizione Progetto</label>
-                      <textarea
-                        rows={3}
-                        className={inputCls}
-                        value={proj.description}
-                        onChange={(e) =>
-                          props.onUpdateOwnerField('project', pIdx, { description: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    <ImageControl
-                      label="Miniatura Indice"
-                      value={proj.thumbUrl}
-                      maxDimension={720}
-                      onChangeUrl={(url) =>
-                        props.onUpdateOwnerField('project', pIdx, { thumbUrl: url })
-                      }
-                      onOpenLibrary={() =>
-                        props.onOpenMediaLibrary((url) =>
-                          props.onUpdateOwnerField('project', pIdx, { thumbUrl: url })
-                        )
-                      }
-                      onNotify={props.onNotify}
-                    />
-
-                    <hr className="border-neutral-200" />
-                    <div className="text-xs font-bold text-neutral-900">
-                      Sezioni del Layout ({proj.blocks.length})
-                    </div>
-                    {renderBlocksInspector('project', pIdx, proj.blocks)}
-                    {renderAddBlockButtons('project', pIdx)}
-                  </>
-                );
-              })()
-            ))}
-
-          {/* TAB 2: PAGINE CUSTOM */}
-          {activeTab === 'pages' &&
-            (data.customPages.length === 0 ? (
-              <div className="flex flex-col gap-3 rounded-md border border-neutral-200 bg-neutral-50 p-4">
-                <div className="text-xs font-semibold text-neutral-900">
-                  Pagine Personalizzate (0)
-                </div>
-                <p className="text-xs leading-relaxed text-neutral-600">
-                  Crea pagine libere (es. Pubblicazioni, Mostre, Servizi) con blocchi modulari:
-                  verranno aggiunte automaticamente al menu superiore.
-                </p>
-                <button type="button" onClick={props.onAddNewPage} className={btnPrimaryCls}>
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Crea Nuova Pagina</span>
-                </button>
-              </div>
-            ) : (
-              (() => {
-                const pgIdx = Math.min(editingPageIndex, data.customPages.length - 1);
-                const page = data.customPages[pgIdx];
-                return (
-                  <>
-                    <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold tabular-nums">
-                          Pagina ({pgIdx + 1}/{data.customPages.length})
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={pgIdx === 0}
-                            onClick={() => props.onMoveCollectionItem('page', pgIdx, -1)}
-                            className={`${btnCls} px-1.5 py-1`}
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={pgIdx === data.customPages.length - 1}
-                            onClick={() => props.onMoveCollectionItem('page', pgIdx, 1)}
-                            className={`${btnCls} px-1.5 py-1`}
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={props.onAddNewPage}
-                            className={`${btnPrimaryCls} px-2 py-1`}
-                          >
-                            <Plus className="h-3 w-3" />
-                            <span>Nuova</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => props.onDeletePage(pgIdx)}
-                            className={`${btnDangerCls} px-1.5 py-1`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <select
-                        className={selectCls}
-                        value={pgIdx}
-                        onChange={(e) => props.onSelectPage(Number(e.target.value))}
-                      >
-                        {data.customPages.map((p, i) => (
-                          <option key={p.id} value={i}>
-                            {i + 1}. {p.title}
-                            {p.status === 'draft' ? ' [Bozza]' : ''}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <select
-                          className="rounded border border-neutral-200 bg-white px-2 py-1 text-[11px]"
-                          value={page.status || 'published'}
-                          onChange={(e) =>
-                            props.onUpdateOwnerField('page', pgIdx, {
-                              status: e.target.value as PublishStatus,
-                            })
-                          }
-                        >
-                          <option value="published">Pubblicata</option>
-                          <option value="draft">Bozza (nascosta)</option>
-                        </select>
                         <button
                           type="button"
-                          onClick={() => props.onCopyHash(page.id)}
-                          className={`${btnCls} px-2 py-1 text-[11px]`}
+                          disabled={safePgIdx === data.customPages.length - 1}
+                          onClick={() => props.onMovePage(safePgIdx, 1)}
+                          title="Sposta giù"
+                          className={`${btnCls} px-1.5 py-1`}
                         >
-                          Copia #{page.id}
+                          <ArrowDown className="h-3 w-3" />
                         </button>
-                      </div>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={props.onAddNewPage}
+                      className={`${btnPrimaryCls} px-2 py-1`}
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>Nuova</span>
+                    </button>
+                    {!isEditingHome && activeCustomPage && (
+                      <button
+                        type="button"
+                        onClick={() => props.onDeletePage(safePgIdx)}
+                        title="Elimina pagina"
+                        className={`${btnDangerCls} px-1.5 py-1`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Page selector with Home always at top */}
+                <select
+                  className={selectCls}
+                  value={isEditingHome ? 'home' : `page-${safePgIdx}`}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === 'home') props.onSelectHomeInPages();
+                    else props.onSelectPage(Number(v.replace('page-', '')));
+                  }}
+                >
+                  <option value="home">🏠 Home (Pagina Principale)</option>
+                  {data.customPages.map((p, i) => (
+                    <option key={p.id} value={`page-${i}`}>
+                      {i + 1}. {p.title}
+                      {p.status === 'draft' ? ' [Bozza]' : ''}
+                    </option>
+                  ))}
+                </select>
+
+                {!isEditingHome && activeCustomPage && (
+                  <div className="flex items-center justify-between gap-2">
+                    <select
+                      className="rounded border border-neutral-200 bg-white px-2 py-1 text-[11px]"
+                      value={activeCustomPage.status || 'published'}
+                      onChange={(e) =>
+                        props.onUpdatePageField(safePgIdx, {
+                          status: e.target.value as PublishStatus,
+                        })
+                      }
+                    >
+                      <option value="published">Pubblicata</option>
+                      <option value="draft">Bozza (nascosta)</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => props.onCopyHash(activeCustomPage.id)}
+                      className={`${btnCls} px-2 py-1 text-[11px]`}
+                    >
+                      Copia #{activeCustomPage.id}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* HOME PAGE EDITOR INSIDE PAGINE */}
+              {isEditingHome ? (
+                <>
+                  <div className="flex flex-col gap-2.5 rounded-md border border-blue-200 bg-blue-50/50 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-900">
+                      <HomeIcon className="h-3.5 w-3.5 text-blue-600" />
+                      <span>Intestazione Home Page</span>
                     </div>
 
+                    <div className="flex flex-col gap-1">
+                      <label className={labelCls}>Impaginazione Copertina Home</label>
+                      <select
+                        className={selectCls}
+                        value={data.theme.homeLayout}
+                        onChange={(e) =>
+                          props.onUpdateTheme({ homeLayout: e.target.value as HomeLayoutPreset })
+                        }
+                      >
+                        <option value="wireframe">2 Colonne: Foto + Testo</option>
+                        <option value="left">Solo Testo Sinistra</option>
+                        <option value="center">Centrata (Manifesto)</option>
+                        <option value="split">Due Colonne Testuali</option>
+                        <option value="blocks-only">Solo Sezioni Libere (nascondi copertina)</option>
+                      </select>
+                    </div>
+
+                    {data.theme.homeLayout !== 'blocks-only' && (
+                      <>
+                        {data.theme.homeLayout === 'wireframe' && (
+                          <div className="flex flex-col gap-2.5 border-t border-blue-200/80 pt-2.5">
+                            <ImageControl
+                              label="Foto Copertina Home"
+                              value={data.home.heroImageUrl}
+                              maxDimension={1600}
+                              onChangeUrl={(url) => props.onUpdateHome({ heroImageUrl: url })}
+                              onOpenLibrary={() =>
+                                props.onOpenMediaLibrary((url) =>
+                                  props.onUpdateHome({ heroImageUrl: url })
+                                )
+                              }
+                              onNotify={props.onNotify}
+                            />
+                            <div className="flex flex-col gap-1">
+                              <label className={labelCls}>Didascalia Foto Copertina</label>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                placeholder="Didascalia opzionale sotto la foto..."
+                                value={data.home.heroCaption || ''}
+                                onChange={(e) =>
+                                  props.onUpdateHome({ heroCaption: e.target.value })
+                                }
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div className="flex flex-col gap-1">
+                                <label className={labelCls}>Posizione Foto</label>
+                                <select
+                                  className={selectCls}
+                                  value={data.home.heroSide || 'left'}
+                                  onChange={(e) =>
+                                    props.onUpdateHome({
+                                      heroSide: e.target.value as HorizontalSide,
+                                    })
+                                  }
+                                >
+                                  <option value="left">← Sinistra</option>
+                                  <option value="right">→ Destra</option>
+                                </select>
+                              </div>
+                              <div className="flex flex-col gap-1">
+                                <label className={labelCls}>Spazio Foto/Testo (px)</label>
+                                <input
+                                  type="number"
+                                  className={inputCls}
+                                  min={0}
+                                  max={96}
+                                  value={data.home.heroGap ?? 32}
+                                  onChange={(e) =>
+                                    props.onUpdateHome({ heroGap: Number(e.target.value) || 0 })
+                                  }
+                                />
+                              </div>
+                            </div>
+                            <PhotoSizeControls
+                              width={data.home.heroWidth || '100%'}
+                              aspect={data.home.heroAspect || 'auto'}
+                              maxHeight={data.home.heroMaxHeight}
+                              imgFit={data.home.heroFit || 'cover'}
+                              showAlign={false}
+                              onChangeWidth={(val) => props.onUpdateHome({ heroWidth: val })}
+                              onChangeAspect={(val) => props.onUpdateHome({ heroAspect: val })}
+                              onChangeHeight={(val) => props.onUpdateHome({ heroMaxHeight: val })}
+                              onChangeFit={(val) => props.onUpdateHome({ heroFit: val })}
+                            />
+                          </div>
+                        )}
+
+                        <div className="flex flex-col gap-1">
+                          <label className={labelCls}>Occhiello</label>
+                          <input
+                            type="text"
+                            className={inputCls}
+                            value={data.home.eyebrow}
+                            onChange={(e) => props.onUpdateHome({ eyebrow: e.target.value })}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className={labelCls}>Titolo Home</label>
+                          <textarea
+                            rows={2}
+                            className={inputCls}
+                            value={data.home.headline}
+                            onChange={(e) => props.onUpdateHome({ headline: e.target.value })}
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className={labelCls}>Introduzione Home</label>
+                          <textarea
+                            rows={3}
+                            className={inputCls}
+                            value={data.home.intro}
+                            onChange={(e) => props.onUpdateHome({ intro: e.target.value })}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex flex-col gap-1">
+                            <label className={labelCls}>Pulsante 1 (vuoto=nascondi)</label>
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="es. Fotografia →"
+                              value={data.home.ctaText || ''}
+                              onChange={(e) => props.onUpdateHome({ ctaText: e.target.value })}
+                            />
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="#slug-pagina o URL"
+                              value={data.home.ctaUrl || ''}
+                              onChange={(e) => props.onUpdateHome({ ctaUrl: e.target.value })}
+                            />
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            <label className={labelCls}>Pulsante 2 (vuoto=nascondi)</label>
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="Chi sono & CV"
+                              value={data.home.secondaryCtaText ?? 'Chi sono & CV'}
+                              onChange={(e) =>
+                                props.onUpdateHome({ secondaryCtaText: e.target.value })
+                              }
+                            />
+                            <input
+                              type="text"
+                              className={inputCls}
+                              placeholder="#info o URL"
+                              value={data.home.secondaryCtaUrl ?? '#info'}
+                              onChange={(e) =>
+                                props.onUpdateHome({ secondaryCtaUrl: e.target.value })
+                              }
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-2 border-t border-blue-200/80 pt-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-semibold text-neutral-700">
+                              Bottoni Aggiuntivi ({(data.home.extraButtons || []).length})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={props.onAddHomeExtraButton}
+                              className={`${btnCls} px-2 py-1 text-[11px]`}
+                            >
+                              + Bottone
+                            </button>
+                          </div>
+                          {(data.home.extraButtons || []).map((btn, idx) => (
+                            <div
+                              key={btn.id || idx}
+                              className="flex flex-col gap-1.5 rounded border border-neutral-200 bg-white p-2"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-medium text-neutral-600">
+                                  Bottone {idx + 1}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={idx === 0}
+                                    title="Sposta a sinistra"
+                                    onClick={() => props.onMoveHomeExtraButton(idx, -1)}
+                                    className={`${btnCls} px-1 py-0.5`}
+                                  >
+                                    <ArrowLeft className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={idx === (data.home.extraButtons || []).length - 1}
+                                    title="Sposta a destra"
+                                    onClick={() => props.onMoveHomeExtraButton(idx, 1)}
+                                    className={`${btnCls} px-1 py-0.5`}
+                                  >
+                                    <ArrowRight className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => props.onRemoveHomeExtraButton(idx)}
+                                    className={`${btnDangerCls} px-1 py-0.5`}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              </div>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                placeholder="Etichetta"
+                                value={btn.label}
+                                onChange={(e) =>
+                                  props.onUpdateHomeExtraButton(idx, { label: e.target.value })
+                                }
+                              />
+                              <input
+                                type="text"
+                                className={inputCls}
+                                placeholder="https://..., mailto:..., #info"
+                                value={btn.url}
+                                onChange={(e) =>
+                                  props.onUpdateHomeExtraButton(idx, { url: e.target.value })
+                                }
+                              />
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <select
+                                  className={selectCls}
+                                  value={btn.variant || 'outline'}
+                                  onChange={(e) =>
+                                    props.onUpdateHomeExtraButton(idx, {
+                                      variant: e.target.value as ButtonVariant,
+                                    })
+                                  }
+                                >
+                                  <option value="accent">Colore Accento</option>
+                                  <option value="solid">Pieno</option>
+                                  <option value="outline">Contorno</option>
+                                  <option value="ghost">Testo</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  className={inputCls}
+                                  placeholder="Simbolo (es. ↗)"
+                                  value={btn.symbol || ''}
+                                  onChange={(e) =>
+                                    props.onUpdateHomeExtraButton(idx, { symbol: e.target.value })
+                                  }
+                                />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <hr className="border-neutral-200" />
+                  <div className="text-xs font-bold text-neutral-900">
+                    Sezioni della Home ({(data.home.blocks || []).length})
+                  </div>
+                  {renderBlocksInspector('home', 0, data.home.blocks || [])}
+                  {renderAddBlockButtons('home', 0)}
+                </>
+              ) : (
+                activeCustomPage && (
+                  <>
                     <div className="flex flex-col gap-1">
                       <label className={labelCls}>Titolo Pagina</label>
                       <input
                         type="text"
                         className={inputCls}
-                        value={page.title}
+                        value={activeCustomPage.title}
                         onChange={(e) =>
-                          props.onUpdateOwnerField('page', pgIdx, { title: e.target.value })
+                          props.onUpdatePageField(safePgIdx, { title: e.target.value })
                         }
                       />
                     </div>
@@ -1539,8 +1887,8 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <input
                         type="text"
                         className={inputCls}
-                        value={page.id}
-                        onChange={(e) => props.onUpdateOwnerSlug('page', pgIdx, e.target.value)}
+                        value={activeCustomPage.id}
+                        onChange={(e) => props.onUpdatePageSlug(safePgIdx, e.target.value)}
                       />
                     </div>
 
@@ -1549,9 +1897,9 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <input
                         type="text"
                         className={inputCls}
-                        value={page.meta}
+                        value={activeCustomPage.meta}
                         onChange={(e) =>
-                          props.onUpdateOwnerField('page', pgIdx, { meta: e.target.value })
+                          props.onUpdatePageField(safePgIdx, { meta: e.target.value })
                         }
                       />
                     </div>
@@ -1561,33 +1909,28 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <textarea
                         rows={3}
                         className={inputCls}
-                        value={page.description}
+                        value={activeCustomPage.description}
                         onChange={(e) =>
-                          props.onUpdateOwnerField('page', pgIdx, { description: e.target.value })
+                          props.onUpdatePageField(safePgIdx, { description: e.target.value })
                         }
                       />
                     </div>
 
                     <hr className="border-neutral-200" />
                     <div className="text-xs font-bold text-neutral-900">
-                      Sezioni della Pagina ({page.blocks.length})
+                      Sezioni della Pagina ({activeCustomPage.blocks.length})
                     </div>
-                    {renderBlocksInspector('page', pgIdx, page.blocks)}
-                    {renderAddBlockButtons('page', pgIdx)}
+                    {renderBlocksInspector('page', safePgIdx, activeCustomPage.blocks)}
+                    {renderAddBlockButtons('page', safePgIdx)}
                   </>
-                );
-              })()
-            ))}
+                )
+              )}
+            </>
+          )}
 
-          {/* TAB 3: MENU WORDPRESS-STYLE */}
+          {/* TAB 2: MENU WORDPRESS-STYLE */}
           {activeTab === 'menu' && (
             <>
-              <datalist id="menu-tags-datalist">
-                {allTags.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-
               <div className="flex flex-col gap-2.5 rounded-md border border-blue-200 bg-blue-50/70 p-3.5">
                 <div className="text-xs font-semibold text-neutral-900">
                   Gestione Menu (stile WordPress)
@@ -1612,17 +1955,17 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => props.onAddMenuItem('tag')}
+                    onClick={() => props.onAddMenuItem('info')}
                     className={btnCls}
                   >
-                    + Filtro Tag
+                    + Chi sono
                   </button>
                   <button
                     type="button"
-                    onClick={() => props.onAddMenuItem('project')}
+                    onClick={() => props.onAddMenuItem('home')}
                     className={btnCls}
                   >
-                    + Progetto
+                    + Home
                   </button>
                 </div>
               </div>
@@ -1656,18 +1999,20 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       <button
                         type="button"
                         disabled={idx === 0}
+                        title="Sposta prima (sinistra)"
                         onClick={() => props.onMoveMenuItem(idx, -1)}
                         className={`${btnCls} px-1.5 py-1`}
                       >
-                        <ArrowUp className="h-3 w-3" />
+                        <ArrowLeft className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
                         disabled={idx === data.menu.length - 1}
+                        title="Sposta dopo (destra)"
                         onClick={() => props.onMoveMenuItem(idx, 1)}
                         className={`${btnCls} px-1.5 py-1`}
                       >
-                        <ArrowDown className="h-3 w-3" />
+                        <ArrowRight className="h-3 w-3" />
                       </button>
                       <button
                         type="button"
@@ -1700,11 +2045,8 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                       >
                         <option value="home">Home Page</option>
                         <option value="info">Chi sono &amp; CV</option>
-                        <option value="page">Pagina Custom</option>
-                        <option value="project">Progetto</option>
-                        <option value="tag">Filtro Tag</option>
+                        <option value="page">Pagina</option>
                         <option value="url">Link Esterno</option>
-                        <option value="next">Azione: Next →</option>
                       </select>
                     </div>
                   </div>
@@ -1727,41 +2069,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                           ))
                         )}
                       </select>
-                    </div>
-                  )}
-
-                  {item.type === 'project' && (
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Progetto di destinazione</label>
-                      <select
-                        className={selectCls}
-                        value={item.target}
-                        onChange={(e) => props.onUpdateMenuItem(idx, { target: e.target.value })}
-                      >
-                        {data.projects.length === 0 ? (
-                          <option value="">Nessun progetto creato</option>
-                        ) : (
-                          data.projects.map((pr) => (
-                            <option key={pr.id} value={pr.id}>
-                              {pr.title}
-                            </option>
-                          ))
-                        )}
-                      </select>
-                    </div>
-                  )}
-
-                  {item.type === 'tag' && (
-                    <div className="flex flex-col gap-1">
-                      <label className={labelCls}>Tag da filtrare</label>
-                      <input
-                        type="text"
-                        list="menu-tags-datalist"
-                        className={inputCls}
-                        placeholder="es. fotografia"
-                        value={item.target}
-                        onChange={(e) => props.onUpdateMenuItem(idx, { target: e.target.value })}
-                      />
                     </div>
                   )}
 
@@ -1794,19 +2101,31 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
             </>
           )}
 
-          {/* TAB 4: BIO, CV, HOME & FOOTER */}
+          {/* TAB 3: BIO, CV & FOOTER */}
           {activeTab === 'bio' && (
             <>
               <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
                 <div className="text-xs font-semibold">Foto Ritratto / Studio (Chi sono)</div>
-                <select
-                  className={selectCls}
-                  value={data.bio.showPortrait !== false ? 'true' : 'false'}
-                  onChange={(e) => props.onUpdateBio({ showPortrait: e.target.value === 'true' })}
-                >
-                  <option value="true">Mostra Foto</option>
-                  <option value="false">Nascondi Foto</option>
-                </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    className={selectCls}
+                    value={data.bio.showPortrait !== false ? 'true' : 'false'}
+                    onChange={(e) => props.onUpdateBio({ showPortrait: e.target.value === 'true' })}
+                  >
+                    <option value="true">Mostra Foto</option>
+                    <option value="false">Nascondi Foto</option>
+                  </select>
+                  <select
+                    className={selectCls}
+                    value={data.bio.portraitSide || 'right'}
+                    onChange={(e) =>
+                      props.onUpdateBio({ portraitSide: e.target.value as HorizontalSide })
+                    }
+                  >
+                    <option value="right">→ Foto a Destra</option>
+                    <option value="left">← Foto a Sinistra</option>
+                  </select>
+                </div>
                 <ImageControl
                   label="Immagine"
                   value={data.bio.portraitUrl}
@@ -1821,6 +2140,43 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   }
                   onNotify={props.onNotify}
                 />
+                <div className="flex flex-col gap-1">
+                  <label className={labelCls}>Didascalia Foto</label>
+                  <input
+                    type="text"
+                    className={inputCls}
+                    placeholder="Didascalia opzionale..."
+                    value={data.bio.portraitCaption || ''}
+                    onChange={(e) => props.onUpdateBio({ portraitCaption: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex flex-col gap-1">
+                    <label className={labelCls}>Larghezza Foto (px)</label>
+                    <input
+                      type="number"
+                      className={inputCls}
+                      min={120}
+                      max={420}
+                      value={parseInt(data.bio.portraitWidth || '240', 10) || 240}
+                      onChange={(e) =>
+                        props.onUpdateBio({
+                          portraitWidth: `${Math.max(120, Math.min(420, Number(e.target.value) || 240))}px`,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className={labelCls}>Altezza Max (px)</label>
+                    <input
+                      type="number"
+                      className={inputCls}
+                      placeholder="Auto"
+                      value={data.bio.portraitMaxHeight || ''}
+                      onChange={(e) => props.onUpdateBio({ portraitMaxHeight: e.target.value })}
+                    />
+                  </div>
+                </div>
                 <AspectSelect
                   label="Adattamento Box Foto"
                   value={data.bio.portraitAspect || 'auto'}
@@ -2051,151 +2407,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
               <hr className="border-neutral-200" />
               <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xs font-semibold">Intestazione Home Page</div>
-                <ImageControl
-                  label="Immagine Copertina Home"
-                  value={data.home.heroImageUrl}
-                  maxDimension={1600}
-                  onChangeUrl={(url) => props.onUpdateHome({ heroImageUrl: url })}
-                  onOpenLibrary={() =>
-                    props.onOpenMediaLibrary((url) => props.onUpdateHome({ heroImageUrl: url }))
-                  }
-                  onNotify={props.onNotify}
-                />
-                <AspectSelect
-                  label="Adattamento Box Copertina"
-                  value={data.home.heroAspect || 'auto'}
-                  onChange={(val) => props.onUpdateHome({ heroAspect: val })}
-                />
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Occhiello</label>
-                  <input
-                    type="text"
-                    className={inputCls}
-                    value={data.home.eyebrow}
-                    onChange={(e) => props.onUpdateHome({ eyebrow: e.target.value })}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Titolo Home</label>
-                  <textarea
-                    rows={2}
-                    className={inputCls}
-                    value={data.home.headline}
-                    onChange={(e) => props.onUpdateHome({ headline: e.target.value })}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className={labelCls}>Introduzione Home</label>
-                  <textarea
-                    rows={3}
-                    className={inputCls}
-                    value={data.home.intro}
-                    onChange={(e) => props.onUpdateHome({ intro: e.target.value })}
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Pulsante Principale</label>
-                    <input
-                      type="text"
-                      className={inputCls}
-                      value={data.home.ctaText}
-                      onChange={(e) => props.onUpdateHome({ ctaText: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Pulsante Secondario</label>
-                    <input
-                      type="text"
-                      className={inputCls}
-                      placeholder="Vuoto = nascondi"
-                      value={data.home.secondaryCtaText ?? 'Chi sono & CV'}
-                      onChange={(e) => props.onUpdateHome({ secondaryCtaText: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-2 border-t border-neutral-200 pt-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-neutral-700">
-                      Bottoni Aggiuntivi Home ({(data.home.extraButtons || []).length})
-                    </span>
-                    <button
-                      type="button"
-                      onClick={props.onAddHomeExtraButton}
-                      className={`${btnCls} px-2 py-1 text-[11px]`}
-                    >
-                      + Bottone
-                    </button>
-                  </div>
-                  {(data.home.extraButtons || []).map((btn, idx) => (
-                    <div
-                      key={btn.id || idx}
-                      className="flex flex-col gap-1.5 rounded border border-neutral-200 bg-white p-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium text-neutral-600">
-                          Bottone {idx + 1}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => props.onRemoveHomeExtraButton(idx)}
-                          className={`${btnDangerCls} px-1 py-0.5`}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        className={inputCls}
-                        placeholder="Etichetta"
-                        value={btn.label}
-                        onChange={(e) =>
-                          props.onUpdateHomeExtraButton(idx, { label: e.target.value })
-                        }
-                      />
-                      <input
-                        type="text"
-                        className={inputCls}
-                        placeholder="https://..., mailto:..., #info"
-                        value={btn.url}
-                        onChange={(e) =>
-                          props.onUpdateHomeExtraButton(idx, { url: e.target.value })
-                        }
-                      />
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <select
-                          className={selectCls}
-                          value={btn.variant || 'outline'}
-                          onChange={(e) =>
-                            props.onUpdateHomeExtraButton(idx, {
-                              variant: e.target.value as ButtonVariant,
-                            })
-                          }
-                        >
-                          <option value="accent">Colore Accento</option>
-                          <option value="solid">Pieno</option>
-                          <option value="outline">Contorno</option>
-                          <option value="ghost">Testo</option>
-                        </select>
-                        <input
-                          type="text"
-                          className={inputCls}
-                          placeholder="Simbolo (es. ↗)"
-                          value={btn.symbol || ''}
-                          onChange={(e) =>
-                            props.onUpdateHomeExtraButton(idx, { symbol: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xs font-semibold">Footer, Indice &amp; Identità Sito</div>
+                <div className="text-xs font-semibold">Footer &amp; Identità Sito</div>
                 <ImageControl
                   label="Immagine Colophon Footer"
                   value={data.footerImageUrl}
@@ -2231,26 +2443,6 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                     onChange={(e) => props.onUpdateGlobal({ siteSubtitle: e.target.value })}
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Titolo Indice</label>
-                    <input
-                      type="text"
-                      className={inputCls}
-                      value={data.indexTitle ?? 'Progetti'}
-                      onChange={(e) => props.onUpdateGlobal({ indexTitle: e.target.value })}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Testo Indice Vuoto</label>
-                    <input
-                      type="text"
-                      className={inputCls}
-                      value={data.indexEmptyText ?? 'Nessun progetto pubblicato ancora.'}
-                      onChange={(e) => props.onUpdateGlobal({ indexEmptyText: e.target.value })}
-                    />
-                  </div>
-                </div>
                 <div className="flex flex-col gap-1">
                   <label className={labelCls}>Footer Riga 1</label>
                   <input
@@ -2282,16 +2474,108 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
             </>
           )}
 
-          {/* TAB 5: STILE */}
+          {/* TAB 4: STILE & SPAZIATURE */}
           {activeTab === 'style' && (() => {
             const resolved = resolveThemeColors(data.theme, THEME_PRESETS);
+            const sectionGap = data.theme.sectionGap ?? 24;
+            const columnGap = data.theme.columnGap ?? 16;
+            const headerGap = data.theme.headerGap ?? 28;
+            const pageBottomGap = data.theme.pageBottomGap ?? 40;
+            const headerPadding = data.theme.headerPadding ?? 14;
+
             return (
               <>
+                {/* GLOBAL SPACING CONTROLS */}
+                <div className="flex flex-col gap-2.5 rounded-md border border-blue-200 bg-blue-50/50 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-neutral-900">
+                      Spaziature Griglia &amp; Sezioni
+                    </span>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          props.onUpdateTheme({
+                            sectionGap: 10,
+                            columnGap: 8,
+                            headerGap: 16,
+                            pageBottomGap: 20,
+                            headerPadding: 10,
+                          })
+                        }
+                        className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium hover:border-blue-600"
+                      >
+                        Compatta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          props.onUpdateTheme({
+                            sectionGap: 24,
+                            columnGap: 16,
+                            headerGap: 28,
+                            pageBottomGap: 40,
+                            headerPadding: 14,
+                          })
+                        }
+                        className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium hover:border-blue-600"
+                      >
+                        Media
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          props.onUpdateTheme({
+                            sectionGap: 44,
+                            columnGap: 28,
+                            headerGap: 44,
+                            pageBottomGap: 64,
+                            headerPadding: 18,
+                          })
+                        }
+                        className="rounded border border-neutral-200 bg-white px-1.5 py-0.5 text-[10px] font-medium hover:border-blue-600"
+                      >
+                        Ampia
+                      </button>
+                    </div>
+                  </div>
+
+                  {(
+                    [
+                      ['Spazio tra Sezioni', 'sectionGap', sectionGap, 0, 80],
+                      ['Spazio tra Colonne', 'columnGap', columnGap, 0, 48],
+                      ['Spazio sotto Header', 'headerGap', headerGap, 0, 72],
+                      ['Spazio prima del Footer', 'pageBottomGap', pageBottomGap, 0, 96],
+                      ['Altezza Header (padding)', 'headerPadding', headerPadding, 6, 28],
+                    ] as const
+                  ).map(([lbl, key, val, min, max]) => (
+                    <div key={key} className="flex flex-col gap-0.5">
+                      <div className="flex items-center justify-between">
+                        <label className={labelCls}>{lbl}</label>
+                        <span className="text-[11px] font-semibold tabular-nums text-neutral-700">
+                          {val}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={min}
+                        max={max}
+                        step={2}
+                        value={val}
+                        onChange={(e) => props.onUpdateTheme({ [key]: Number(e.target.value) })}
+                        className="w-full accent-blue-600"
+                      />
+                    </div>
+                  ))}
+                </div>
+
                 <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">1. Tema Base</div>
+                  <div className="text-xs font-semibold">Tema Base</div>
                   <div className="grid grid-cols-2 gap-2">
                     {(
-                      Object.entries(THEME_PRESETS) as Array<[ColorScheme, typeof THEME_PRESETS.white]>
+                      Object.entries(THEME_PRESETS) as Array<
+                        [ColorScheme, typeof THEME_PRESETS.white]
+                      >
                     ).map(([key, preset]) => (
                       <button
                         key={key}
@@ -2320,7 +2604,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                 </div>
 
                 <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">2. Colore Accento (Bottoni, Link, Simboli)</div>
+                  <div className="text-xs font-semibold">Colore Accento (Bottoni, Link, Simboli)</div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {ACCENT_SWATCHES.map((sw) => (
                       <button
@@ -2364,7 +2648,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
 
                 <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold">3. Sfondo &amp; Testo Personalizzati</span>
+                    <span className="text-xs font-semibold">Sfondo &amp; Testo Personalizzati</span>
                     {(data.theme.customBgColor || data.theme.customTextColor) && (
                       <button
                         type="button"
@@ -2417,61 +2701,26 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">4. Tipografia Principale</div>
-                  <select
-                    className={selectCls}
-                    value={data.theme.fontFamily}
-                    onChange={(e) =>
-                      props.onUpdateTheme({ fontFamily: e.target.value as FontFamilyPreset })
-                    }
-                  >
-                    {(
-                      Object.entries(FONT_PRESETS) as Array<[FontFamilyPreset, typeof FONT_PRESETS.sans]>
-                    ).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
                 <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">5. Griglia Progetti &amp; Box Miniature</div>
-                  <select
-                    className={selectCls}
-                    value={data.theme.gridLayout}
-                    onChange={(e) =>
-                      props.onUpdateTheme({ gridLayout: e.target.value as GridLayoutPreset })
-                    }
-                  >
-                    <option value="cols-4">Griglia 4 Colonne</option>
-                    <option value="cols-3">Griglia 3 Colonne</option>
-                    <option value="cols-2">Griglia 2 Colonne</option>
-                    <option value="list">Lista Minimal</option>
-                  </select>
-                  <AspectSelect
-                    label="Box Miniature Indice"
-                    value={data.theme.thumbAspect || 'auto'}
-                    onChange={(val) => props.onUpdateTheme({ thumbAspect: val })}
-                  />
-                </div>
-
-                <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-xs font-semibold">6. Layout Home &amp; Contenitore</div>
+                  <div className="text-xs font-semibold">Tipografia &amp; Larghezza Contenitore</div>
                   <div className="flex flex-col gap-1">
-                    <label className={labelCls}>Impaginazione Home Page</label>
+                    <label className={labelCls}>Carattere Principale</label>
                     <select
                       className={selectCls}
-                      value={data.theme.homeLayout}
+                      value={data.theme.fontFamily}
                       onChange={(e) =>
-                        props.onUpdateTheme({ homeLayout: e.target.value as HomeLayoutPreset })
+                        props.onUpdateTheme({ fontFamily: e.target.value as FontFamilyPreset })
                       }
                     >
-                      <option value="wireframe">2 Colonne: Foto + Testo</option>
-                      <option value="left">Solo Testo Sinistra</option>
-                      <option value="center">Centrata (Manifesto)</option>
-                      <option value="split">Due Colonne Testuali</option>
+                      {(
+                        Object.entries(FONT_PRESETS) as Array<
+                          [FontFamilyPreset, typeof FONT_PRESETS.sans]
+                        >
+                      ).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div className="flex flex-col gap-1">
@@ -2493,7 +2742,7 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
             );
           })()}
 
-          {/* TAB 6: DRIVE AUTOSAVE & ESPORTAZIONE ZIP */}
+          {/* TAB 5: DRIVE AUTOSAVE & ESPORTAZIONE ZIP */}
           {activeTab === 'export' && (
             <>
               <div
@@ -2586,55 +2835,48 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                 )}
               </div>
 
-              <div className="flex flex-col gap-2.5 rounded-md border border-blue-200 bg-blue-50/70 p-3.5">
+              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3.5">
                 <div className="text-xs font-semibold text-neutral-900">
-                  1. Pubblica su GitHub Pages — File Unico (più veloce)
+                  Esporta Sito Pubblicabile (GitHub Pages / Netlify)
                 </div>
                 <p className="text-[11.5px] leading-relaxed text-neutral-600">
-                  Scarica un unico <code>index.html</code> pubblico con tutte le immagini già
-                  incorporate (senza editor e senza bozze). Su GitHub fai{' '}
-                  <strong>Add file → Upload files</strong>, carica <code>index.html</code> e attiva{' '}
-                  <strong>Settings → Pages → Branch: main</strong>.
+                  Scarica il pacchetto pronto per la pubblicazione: foto ottimizzate in{' '}
+                  <code>assets/</code>, pagina HTML pulita senza pannello editor e supporto
+                  automatico GitHub Pages.
                 </p>
-                <button type="button" onClick={props.onExportSingleHtml} className={btnPrimaryCls}>
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Scarica index.html tutto-incluso</span>
-                </button>
+                <div className="flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    onClick={props.onExportZip}
+                    className={`${btnPrimaryCls} w-full`}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Scarica Pacchetto Sito (.zip)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={props.onExportSingleHtml}
+                    className={`${btnCls} w-full`}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Scarica Singolo index.html Autonomo</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xs font-semibold text-neutral-900">
-                  2. Pacchetto ZIP con cartella assets/
-                </div>
-                <p className="text-[11.5px] leading-relaxed text-neutral-600">
-                  Ideale se hai molte foto: decomprimi lo ZIP e carica insieme{' '}
-                  <code>index.html</code>, la cartella <code>assets/</code> e <code>.nojekyll</code>{' '}
-                  nel repository GitHub.
-                </p>
-                <button type="button" onClick={props.onExportZip} className={btnCls}>
-                  <Download className="h-3.5 w-3.5" />
-                  <span>Scarica portfolio-sito.zip</span>
-                </button>
-              </div>
-
-              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold">
-                  <HardDrive className="h-3.5 w-3.5 text-neutral-500" />
-                  <span>3. IndexedDB &amp; Backup (.json)</span>
-                </div>
-                <p className="text-xs text-neutral-600 tabular-nums">
-                  Spazio locale usato: <strong>{stats.totalMB} MB</strong> ({stats.imageCount}{' '}
-                  immagini compresse).
-                </p>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-col gap-2.5 rounded-md border border-neutral-200 bg-neutral-50 p-3.5">
+                <div className="text-xs font-semibold text-neutral-900">Backup Dati (.json)</div>
+                <div className="grid grid-cols-2 gap-1.5">
                   <button type="button" onClick={props.onExportJson} className={btnCls}>
-                    Scarica Backup (.json)
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Salva Backup</span>
                   </button>
                   <label className={`${btnCls} cursor-pointer`}>
-                    Carica Backup (.json)
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>Importa JSON</span>
                     <input
                       type="file"
-                      accept=".json"
+                      accept=".json,application/json"
                       hidden
                       onChange={(e) => {
                         const file = e.target.files?.[0];
@@ -2644,26 +2886,33 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                     />
                   </label>
                 </div>
-              </div>
-
-              <div className="flex flex-col gap-2 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-                <div className="text-xs font-semibold">4. Ripristino Pulito</div>
-                <button type="button" onClick={props.onResetDefaults} className={btnDangerCls}>
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Ripristina Stato Iniziale Pulito</span>
-                </button>
+                <div className="flex items-center justify-between border-t border-neutral-200 pt-2 text-[11px] text-neutral-500">
+                  <span className="inline-flex items-center gap-1">
+                    <HardDrive className="h-3 w-3" />
+                    <span>
+                      {stats.totalMB} MB · {stats.imageCount} immagini locali
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={props.onResetDefaults}
+                    className="inline-flex items-center gap-1 text-red-700 hover:underline"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    <span>Reset</span>
+                  </button>
+                </div>
               </div>
             </>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="flex items-center justify-between gap-2 border-t border-neutral-200 bg-neutral-50 px-4 py-3">
-          <span className="truncate text-[11px] text-neutral-500">{lastSaveLabel}</span>
-          <button type="button" onClick={props.onExportZip} className={btnPrimaryCls}>
-            <Download className="h-3.5 w-3.5" />
-            <span>Esporta ZIP</span>
-          </button>
+        {/* Footer Save Status */}
+        <div className="flex items-center justify-between border-t border-neutral-200 bg-neutral-50 px-4 py-2 text-[11px] text-neutral-500">
+          <span className="truncate">{lastSaveLabel}</span>
+          <span className="tabular-nums">
+            {data.customPages.length + 1} pagine
+          </span>
         </div>
       </aside>
     </>

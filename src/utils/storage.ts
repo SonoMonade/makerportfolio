@@ -79,20 +79,47 @@ export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefin
       ...(raw.theme || {}),
       accentColor: raw.theme?.accentColor || base.theme.accentColor,
       thumbAspect: raw.theme?.thumbAspect || base.theme.thumbAspect || 'auto',
+      sectionGap:
+        typeof raw.theme?.sectionGap === 'number' ? raw.theme.sectionGap : base.theme.sectionGap,
+      columnGap:
+        typeof raw.theme?.columnGap === 'number' ? raw.theme.columnGap : base.theme.columnGap,
+      headerGap:
+        typeof raw.theme?.headerGap === 'number' ? raw.theme.headerGap : base.theme.headerGap,
+      pageBottomGap:
+        typeof raw.theme?.pageBottomGap === 'number'
+          ? raw.theme.pageBottomGap
+          : base.theme.pageBottomGap,
+      headerPadding:
+        typeof raw.theme?.headerPadding === 'number'
+          ? raw.theme.headerPadding
+          : base.theme.headerPadding,
     },
     home: {
       ...base.home,
       ...(raw.home || {}),
+      ctaUrl: raw.home?.ctaUrl ?? base.home.ctaUrl ?? '',
       secondaryCtaText: raw.home?.secondaryCtaText ?? base.home.secondaryCtaText,
+      secondaryCtaUrl: raw.home?.secondaryCtaUrl ?? base.home.secondaryCtaUrl ?? '#info',
       heroImageUrl: normalizeAssetPath(raw.home?.heroImageUrl ?? base.home.heroImageUrl),
       heroAspect: raw.home?.heroAspect ?? base.home.heroAspect ?? 'auto',
+      heroWidth: raw.home?.heroWidth ?? base.home.heroWidth ?? '100%',
+      heroMaxHeight: raw.home?.heroMaxHeight ?? base.home.heroMaxHeight ?? '',
+      heroFit: raw.home?.heroFit ?? base.home.heroFit ?? 'cover',
+      heroCaption: raw.home?.heroCaption ?? base.home.heroCaption ?? '',
+      heroSide: raw.home?.heroSide ?? base.home.heroSide ?? 'left',
+      heroGap: typeof raw.home?.heroGap === 'number' ? raw.home.heroGap : base.home.heroGap ?? 32,
       extraButtons: Array.isArray(raw.home?.extraButtons) ? raw.home.extraButtons : [],
+      blocks: Array.isArray(raw.home?.blocks) ? raw.home.blocks : [],
     },
     bio: {
       ...base.bio,
       ...(raw.bio || {}),
       portraitUrl: normalizeAssetPath(raw.bio?.portraitUrl ?? base.bio.portraitUrl),
       portraitAspect: raw.bio?.portraitAspect ?? base.bio.portraitAspect ?? 'auto',
+      portraitWidth: raw.bio?.portraitWidth ?? base.bio.portraitWidth ?? '240px',
+      portraitMaxHeight: raw.bio?.portraitMaxHeight ?? base.bio.portraitMaxHeight ?? '',
+      portraitCaption: raw.bio?.portraitCaption ?? base.bio.portraitCaption ?? '',
+      portraitSide: raw.bio?.portraitSide ?? base.bio.portraitSide ?? 'right',
       methodTitle: raw.bio?.methodTitle ?? base.bio.methodTitle,
       contactsTitle: raw.bio?.contactsTitle ?? base.bio.contactsTitle,
       paragraphs: Array.isArray(raw.bio?.paragraphs) ? raw.bio.paragraphs : base.bio.paragraphs,
@@ -132,7 +159,6 @@ export function normalizeLoadedData(raw: Partial<PortfolioData> | null | undefin
         visible: true,
         newTab: false,
       })),
-      { id: 'm-next', label: 'next →', type: 'next', target: '', visible: true, newTab: false },
     ];
   }
 

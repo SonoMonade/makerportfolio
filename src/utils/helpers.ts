@@ -168,8 +168,22 @@ export function collectMediaLibrary(data: PortfolioData): MediaLibraryEntry[] {
     scanBlocks(p.title, p.blocks);
   });
   (data.customPages || []).forEach((pg) => scanBlocks(pg.title, pg.blocks));
+  if (Array.isArray(data.home?.blocks)) {
+    scanBlocks('Home', data.home.blocks);
+  }
 
   return Array.from(seen.entries()).map(([url, label]) => ({ url, label }));
+}
+
+export function shiftAlignHorizontal(
+  current: 'left' | 'center' | 'right' | undefined,
+  dir: -1 | 1,
+  fallback: 'left' | 'center' | 'right' = 'left'
+): 'left' | 'center' | 'right' {
+  const order: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right'];
+  const idx = order.indexOf(current || fallback);
+  const nextIdx = Math.max(0, Math.min(order.length - 1, idx + dir));
+  return order[nextIdx];
 }
 
 export function getPortfolioStats(data: PortfolioData): { totalMB: string; imageCount: number } {

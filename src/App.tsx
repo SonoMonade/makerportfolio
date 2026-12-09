@@ -3,6 +3,7 @@ import { Camera, Pencil, Plus } from 'lucide-react';
 import {
   ActionButtonItem,
   AppView,
+  BlockOwnerKind,
   CmsTab,
   ContentBlock,
   DEFAULT_PORTFOLIO_DATA,
@@ -47,6 +48,21 @@ import { MediaLibraryModal } from './components/MediaLibraryModal';
 import { PortfolioStage, QuickUploadRequest } from './components/PortfolioStage';
 import { CmsInspector } from './components/CmsInspector';
 
+function getBlockList(
+  target: PortfolioData,
+  kind: BlockOwnerKind,
+  ownerIdx: number
+): ContentBlock[] | null {
+  if (kind === 'home') {
+    if (!Array.isArray(target.home.blocks)) target.home.blocks = [];
+    return target.home.blocks;
+  }
+  if (kind === 'page') {
+    return target.customPages[ownerIdx]?.blocks || null;
+  }
+  return target.projects[ownerIdx]?.blocks || null;
+}
+
 export default function App() {
   const [data, setData] = useState<PortfolioData>(() =>
     normalizeLoadedData(DEFAULT_PORTFOLIO_DATA)
@@ -62,8 +78,8 @@ export default function App() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
   const [viewport, setViewport] = useState<ViewportMode>('desktop');
-  const [cmsTab, setCmsTab] = useState<CmsTab>('projects');
-  const [editingProjectIndex, setEditingProjectIndex] = useState(0);
+  const [cmsTab, setCmsTab] = useState<CmsTab>('pages');
+  const [editingPageKind, setEditingPageKind] = useState<'home' | 'page'>('home');
   const [editingPageIndex, setEditingPageIndex] = useState(0);
   const [selectedBlockIndex, setSelectedBlockIndex] = useState<number | null>(null);
 
@@ -163,6 +179,7 @@ export default function App() {
       const hash = window.location.hash.replace('#', '').trim();
       if (!hash || hash === 'home') {
         setView('home');
+        setEditingPageKind('home');
         return;
       }
       if (hash === 'info') {
@@ -175,6 +192,7 @@ export default function App() {
       if (pgIdx >= 0) {
         setView('page');
         setCustomPageIndex(pgIdx);
+        setEditingPageKind('page');
         setEditingPageIndex(pgIdx);
         return;
       }
@@ -184,10 +202,10 @@ export default function App() {
       if (prIdx >= 0) {
         setView('project');
         setProjectIndex(prIdx);
-        setEditingProjectIndex(prIdx);
         return;
       }
       setView('home');
+      setEditingPageKind('home');
     },
     []
   );
@@ -346,6 +364,7 @@ export default function App() {
 
   const openHomeView = () => {
     setView('home');
+    setEditingPageKind('home');
     setActiveTag(null);
     setSelectedBlockIndex(null);
     updateUrlHash('');
@@ -364,7 +383,6 @@ export default function App() {
     if (!proj) return;
     setView('project');
     setProjectIndex(idx);
-    setEditingProjectIndex(idx);
     setSelectedBlockIndex(null);
     updateUrlHash(proj.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -375,6 +393,7 @@ export default function App() {
     if (!pg) return;
     setView('page');
     setCustomPageIndex(idx);
+    setEditingPageKind('page');
     setEditingPageIndex(idx);
     setSelectedBlockIndex(null);
     updateUrlHash(pg.id);
@@ -411,39 +430,57 @@ export default function App() {
     }
   };
 
-  // Lightbox opener
+  // Lightbox opener (supports Home hero + Home blocks, Bio portrait, Pages, and legacy Projects)
   const handleOpenLightbox = (src: string) => {
     if (canEdit) return;
-    if (view === 'home' && data.home.heroImageUrl) {
-      setLightboxItems([{ src: safeUrl(data.home.heroImageUrl), caption: data.home.headline }]);
-      setLightboxIndex(0);
-      return;
-    }
-    if (view === 'info' && data.bio.portraitUrl) {
-      setLightboxItems([{ src: safeUrl(data.bio.portraitUrl), caption: data.bio.title }]);
-      setLightboxIndex(0);
-      return;
-    }
-    const owner = view === 'page' ? data.customPages[customPageIndex] : data.projects[projectIndex];
-    if (!owner) return;
-    const list: LightboxItem[] = [];
-    owner.blocks.forEach((b) => {
-      if (b.type === 'single' && b.imageUrl?.trim()) {
-        list.push({ src: safeUrl(b.imageUrl), caption: b.caption || owner.title });
-      } else if (b.type === 'pair') {
-        b.items.forEach((it) => {
-          if (it.imageUrl?.trim()) {
-            list.push({ src: safeUrl(it.imageUrl), caption: it.caption || owner.title });
-          }
-        });
-      } else if (b.type === 'grid') {
-        b.items.forEach((it) => {
-          if (it.kind === 'image' && it.imageUrl?.trim()) {
-            list.push({ src: safeUrl(it.imageUrl), caption: it.caption || owner.title });
-          }
+    const collectFromBlocks = (blocks: ContentBlock[], fallbackCap: string): LightboxItem[] => {
+      const acc: LightboxItem[] = [];
+      (blocks || []).forEach((b) => {
+        if (b.type === 'single' && b.imageUrl?.trim()) {
+          acc.push({ src: safeUrl(b.imageUrl), caption: b.caption || fallbackCap });
+        } else if (b.type === 'pair') {
+          b.items.forEach((it) => {
+            if (it.imageUrl?.trim()) {
+              acc.push({ src: safeUrl(it.imageUrl), caption: it.caption || fallbackCap });
+            }
+          });
+        } else if (b.type === 'grid') {
+          b.items.forEach((it) => {
+            if (it.kind === 'image' && it.imageUrl?.trim()) {
+              acc.push({ src: safeUrl(it.imageUrl), caption: it.caption || fallbackCap });
+            }
+          });
+        }
+      });
+      return acc;
+    };
+
+    if (view === 'home') {
+      const list: LightboxItem[] = [];
+      if (data.theme.homeLayout !== 'blocks-only' && data.home.heroImageUrl?.trim()) {
+        list.push({
+          src: safeUrl(data.home.heroImageUrl),
+          caption: data.home.heroCaption || data.home.headline,
         });
       }
-    });
+      list.push(...collectFromBlocks(data.home.blocks || [], data.home.headline || data.siteTitle));
+      if (list.length === 0) return;
+      setLightboxItems(list);
+      setLightboxIndex(Math.max(0, list.findIndex((it) => it.src === src)));
+      return;
+    }
+
+    if (view === 'info' && data.bio.portraitUrl) {
+      setLightboxItems([
+        { src: safeUrl(data.bio.portraitUrl), caption: data.bio.portraitCaption || data.bio.title },
+      ]);
+      setLightboxIndex(0);
+      return;
+    }
+
+    const owner = view === 'page' ? data.customPages[customPageIndex] : data.projects[projectIndex];
+    if (!owner) return;
+    const list = collectFromBlocks(owner.blocks, owner.title);
     if (list.length === 0) return;
     setLightboxItems(list);
     setLightboxIndex(Math.max(0, list.findIndex((it) => it.src === src)));
@@ -484,18 +521,14 @@ export default function App() {
           next.bio.showPortrait = true;
         } else if (req.kind === 'footerImage') {
           next.footerImageUrl = dataUrl;
-        } else if (
-          req.targetKind &&
-          req.ownerIdx !== undefined &&
-          req.blockIdx !== undefined
-        ) {
-          const col = req.targetKind === 'page' ? next.customPages : next.projects;
-          const blk = col[req.ownerIdx]?.blocks[req.blockIdx];
+        } else if (req.targetKind && req.blockIdx !== undefined) {
+          const list = getBlockList(next, req.targetKind, req.ownerIdx ?? 0);
+          const blk = list?.[req.blockIdx];
           if (blk) {
             if (blk.type === 'single') blk.imageUrl = dataUrl;
-            else if (blk.type === 'pair' && req.subIdx !== undefined) {
+            else if (blk.type === 'pair' && req.subIdx !== undefined && blk.items[req.subIdx]) {
               blk.items[req.subIdx].imageUrl = dataUrl;
-            } else if (blk.type === 'grid' && req.subIdx !== undefined) {
+            } else if (blk.type === 'grid' && req.subIdx !== undefined && blk.items[req.subIdx]) {
               blk.items[req.subIdx].imageUrl = dataUrl;
             }
           }
@@ -509,62 +542,7 @@ export default function App() {
     e.target.value = '';
   };
 
-  // Project & Custom Page CRUD
-  const addNewProject = () => {
-    const num = data.projects.length + 1;
-    const slug = `progetto-${num}-${Date.now().toString().slice(-3)}`;
-    commitData((prev) => ({
-      ...prev,
-      projects: [
-        ...prev.projects,
-        {
-          id: slug,
-          title: `Nuovo Progetto ${num}`,
-          status: 'published',
-          meta: `Visual & Graphic Design — ${new Date().getFullYear()}`,
-          tags: ['graphic design'],
-          thumbUrl: '',
-          thumbSvg: createGraphicPlaceholderSvg(
-            '#f2f2f0',
-            '#111111',
-            '#2563eb',
-            `Progetto ${num}`,
-            'grid'
-          ),
-          description: 'Clicca qui per scrivere la descrizione del progetto.',
-          blocks: [createNewBlock('single')],
-        },
-      ],
-    }));
-    const newIdx = data.projects.length;
-    setView('project');
-    setProjectIndex(newIdx);
-    setEditingProjectIndex(newIdx);
-    setCmsTab('projects');
-    setSelectedBlockIndex(0);
-    updateUrlHash(slug);
-    showToast('Nuovo progetto creato');
-  };
-
-  const deleteProject = (idx: number) => {
-    const removed = data.projects[idx];
-    commitData((prev) => ({
-      ...prev,
-      projects: prev.projects.filter((_, i) => i !== idx),
-      menu: removed
-        ? prev.menu.filter((m) => !(m.type === 'project' && m.target === removed.id))
-        : prev.menu,
-    }));
-    if (data.projects.length <= 1) {
-      openHomeView();
-    } else {
-      const nextIdx = Math.max(0, idx - 1);
-      setProjectIndex(nextIdx);
-      setEditingProjectIndex(nextIdx);
-    }
-    showToast('Progetto eliminato');
-  };
-
+  // Custom Page CRUD
   const addNewPage = () => {
     const num = data.customPages.length + 1;
     const pageId = `pagina-${Date.now().toString().slice(-4)}`;
@@ -601,6 +579,7 @@ export default function App() {
     const newIdx = data.customPages.length;
     setView('page');
     setCustomPageIndex(newIdx);
+    setEditingPageKind('page');
     setEditingPageIndex(newIdx);
     setCmsTab('pages');
     setSelectedBlockIndex(0);
@@ -622,41 +601,58 @@ export default function App() {
     } else {
       const nextIdx = Math.max(0, idx - 1);
       setCustomPageIndex(nextIdx);
+      setEditingPageKind('page');
       setEditingPageIndex(nextIdx);
     }
     showToast('Pagina eliminata');
   };
 
-  // Block operations shared between Stage & Inspector
+  const movePage = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      if (target < 0 || target >= next.customPages.length) return next;
+      [next.customPages[idx], next.customPages[target]] = [
+        next.customPages[target],
+        next.customPages[idx],
+      ];
+      return next;
+    });
+    if (editingPageKind === 'page' && editingPageIndex === idx) {
+      setEditingPageIndex(target);
+    }
+    if (view === 'page' && customPageIndex === idx) {
+      setCustomPageIndex(target);
+    }
+  };
+
+  // Block operations shared across Home, Custom Pages, and legacy Projects
   const updateBlock = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     patch: Partial<ContentBlock>
   ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      if (col[ownerIdx]?.blocks[blockIdx]) {
-        col[ownerIdx].blocks[blockIdx] = {
-          ...col[ownerIdx].blocks[blockIdx],
-          ...patch,
-        } as ContentBlock;
+      const list = getBlockList(next, kind, ownerIdx);
+      if (list && list[blockIdx]) {
+        list[blockIdx] = { ...list[blockIdx], ...patch } as ContentBlock;
       }
       return next;
     });
   };
 
   const setGridCols = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     colsVal: string
   ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const blk = col[ownerIdx]?.blocks[blockIdx];
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
       if (!blk || blk.type !== 'grid') return next;
       blk.cols = colsVal;
       const needed = colsVal.split(' ').length;
@@ -675,14 +671,14 @@ export default function App() {
     });
   };
 
-  const addBlock = (kind: 'project' | 'page', ownerIdx: number, preset: NewBlockPreset) => {
+  const addBlock = (kind: BlockOwnerKind, ownerIdx: number, preset: NewBlockPreset) => {
     let nextSelected = 0;
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      if (col[ownerIdx]) {
-        col[ownerIdx].blocks.push(createNewBlock(preset));
-        nextSelected = col[ownerIdx].blocks.length - 1;
+      const list = getBlockList(next, kind, ownerIdx);
+      if (list) {
+        list.push(createNewBlock(preset));
+        nextSelected = list.length - 1;
       }
       return next;
     });
@@ -690,11 +686,10 @@ export default function App() {
     showToast('Sezione aggiunta');
   };
 
-  const duplicateBlock = (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => {
+  const duplicateBlock = (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const list = col[ownerIdx]?.blocks;
+      const list = getBlockList(next, kind, ownerIdx);
       if (list && list[blockIdx]) {
         list.splice(blockIdx + 1, 0, JSON.parse(JSON.stringify(list[blockIdx])));
       }
@@ -705,7 +700,7 @@ export default function App() {
   };
 
   const moveBlock = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     dir: -1 | 1
@@ -713,8 +708,7 @@ export default function App() {
     const target = blockIdx + dir;
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const list = col[ownerIdx]?.blocks;
+      const list = getBlockList(next, kind, ownerIdx);
       if (!list || target < 0 || target >= list.length) return next;
       [list[blockIdx], list[target]] = [list[target], list[blockIdx]];
       return next;
@@ -723,15 +717,14 @@ export default function App() {
   };
 
   const reorderBlocks = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     fromIdx: number,
     toIdx: number
   ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const list = col[ownerIdx]?.blocks;
+      const list = getBlockList(next, kind, ownerIdx);
       if (!list || fromIdx === toIdx) return next;
       const [moved] = list.splice(fromIdx, 1);
       list.splice(toIdx, 0, moved);
@@ -741,23 +734,98 @@ export default function App() {
     showToast('Sezione riposizionata');
   };
 
-  const removeBlock = (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => {
+  const removeBlock = (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      col[ownerIdx]?.blocks.splice(blockIdx, 1);
+      const list = getBlockList(next, kind, ownerIdx);
+      list?.splice(blockIdx, 1);
       return next;
     });
     setSelectedBlockIndex(null);
     showToast('Sezione rimossa');
   };
 
-  // Button helpers (ButtonsBlock & Home extra buttons)
-  const addButtonToBlock = (kind: 'project' | 'page', ownerIdx: number, blockIdx: number) => {
+  // Pair & Grid item update + horizontal move helpers
+  const updatePairItem = (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    itemIdx: number,
+    patch: Record<string, unknown>
+  ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const blk = col[ownerIdx]?.blocks[blockIdx];
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
+      if (blk && blk.type === 'pair' && blk.items[itemIdx]) {
+        Object.assign(blk.items[itemIdx], patch);
+      }
+      return next;
+    });
+  };
+
+  const movePairItem = (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    itemIdx: number,
+    dir: -1 | 1
+  ) => {
+    const target = itemIdx + dir;
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
+      if (blk && blk.type === 'pair' && target >= 0 && target < blk.items.length) {
+        [blk.items[itemIdx], blk.items[target]] = [blk.items[target], blk.items[itemIdx]];
+      }
+      return next;
+    });
+  };
+
+  const updateGridItem = (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    colIdx: number,
+    patch: Record<string, unknown>
+  ) => {
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
+      if (blk && blk.type === 'grid' && blk.items[colIdx]) {
+        Object.assign(blk.items[colIdx], patch);
+      }
+      return next;
+    });
+  };
+
+  const moveGridItem = (
+    kind: BlockOwnerKind,
+    ownerIdx: number,
+    blockIdx: number,
+    colIdx: number,
+    dir: -1 | 1
+  ) => {
+    const target = colIdx + dir;
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
+      if (blk && blk.type === 'grid' && target >= 0 && target < blk.items.length) {
+        [blk.items[colIdx], blk.items[target]] = [blk.items[target], blk.items[colIdx]];
+      }
+      return next;
+    });
+  };
+
+  // Button helpers (ButtonsBlock & Home extra buttons)
+  const addButtonToBlock = (kind: BlockOwnerKind, ownerIdx: number, blockIdx: number) => {
+    commitData((prev) => {
+      const next: PortfolioData = JSON.parse(JSON.stringify(prev));
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
       if (blk && blk.type === 'buttons') {
         blk.items.push({
           id: `btn-${Date.now().toString(36)}`,
@@ -775,7 +843,7 @@ export default function App() {
   };
 
   const updateButtonItem = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number,
@@ -783,8 +851,8 @@ export default function App() {
   ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const blk = col[ownerIdx]?.blocks[blockIdx];
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
       if (blk && blk.type === 'buttons' && blk.items[btnIdx]) {
         Object.assign(blk.items[btnIdx], patch);
       }
@@ -793,15 +861,15 @@ export default function App() {
   };
 
   const removeButtonFromBlock = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number
   ) => {
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const blk = col[ownerIdx]?.blocks[blockIdx];
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
       if (blk && blk.type === 'buttons') {
         blk.items.splice(btnIdx, 1);
       }
@@ -810,7 +878,7 @@ export default function App() {
   };
 
   const moveButtonInBlock = (
-    kind: 'project' | 'page',
+    kind: BlockOwnerKind,
     ownerIdx: number,
     blockIdx: number,
     btnIdx: number,
@@ -819,8 +887,8 @@ export default function App() {
     const target = btnIdx + dir;
     commitData((prev) => {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-      const col = kind === 'page' ? next.customPages : next.projects;
-      const blk = col[ownerIdx]?.blocks[blockIdx];
+      const list = getBlockList(next, kind, ownerIdx);
+      const blk = list?.[blockIdx];
       if (blk && blk.type === 'buttons' && target >= 0 && target < blk.items.length) {
         [blk.items[btnIdx], blk.items[target]] = [blk.items[target], blk.items[btnIdx]];
       }
@@ -838,7 +906,7 @@ export default function App() {
           {
             id: `hbtn-${Date.now().toString(36)}`,
             label: 'Contattami',
-            url: 'mailto:Info@sonomonade.org',
+            url: 'mailto:glr.angelini@gmail.com',
             variant: 'outline',
             size: 'md',
             symbol: '↗',
@@ -860,6 +928,16 @@ export default function App() {
         ),
       },
     }));
+  };
+
+  const moveHomeExtraButton = (btnIdx: number, dir: -1 | 1) => {
+    const target = btnIdx + dir;
+    commitData((prev) => {
+      const btns = [...(prev.home.extraButtons || [])];
+      if (target < 0 || target >= btns.length) return prev;
+      [btns[btnIdx], btns[target]] = [btns[target], btns[btnIdx]];
+      return { ...prev, home: { ...prev.home, extraButtons: btns } };
+    });
   };
 
   const removeHomeExtraButton = (btnIdx: number) => {
@@ -977,13 +1055,18 @@ export default function App() {
     reader.onload = (ev) => {
       try {
         const parsed = JSON.parse(String(ev.target?.result || '')) as Partial<PortfolioData>;
-        if (parsed && Array.isArray(parsed.projects)) {
+        if (
+          parsed &&
+          (Array.isArray(parsed.customPages) || Array.isArray(parsed.projects) || Boolean(parsed.home))
+        ) {
           const normalized = normalizeLoadedData(parsed);
           commitData(() => normalized);
           setView('home');
+          setEditingPageKind('home');
+          setEditingPageIndex(0);
           setProjectIndex(0);
-          setEditingProjectIndex(0);
           setSelectedBlockIndex(null);
+          updateUrlHash('');
           showToast('Backup JSON importato');
         } else {
           showToast('File JSON non valido');
@@ -1012,10 +1095,10 @@ export default function App() {
     if (view === 'home') return 'Pagina: Home';
     if (view === 'info') return 'Pagina: Chi sono & CV';
     if (view === 'page') return `Pagina: ${data.customPages[customPageIndex]?.title || ''}`;
-    return `Progetto: ${data.projects[projectIndex]?.title || ''}`;
+    return `Sezione: ${data.projects[projectIndex]?.title || ''}`;
   }, [view, data.customPages, customPageIndex, data.projects, projectIndex]);
 
-  // Project Index filtering
+  // Legacy project index filtering (only displayed if backup contains projects)
   const filteredProjects = useMemo(() => {
     return data.projects
       .map((proj, origIdx) => ({ proj, origIdx }))
@@ -1033,6 +1116,9 @@ export default function App() {
       : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-5 gap-y-9';
 
   const isSimulatedFrame = editorOpen && viewport !== 'desktop';
+  const headerPadding = data.theme.headerPadding ?? 14;
+  const headerGap = data.theme.headerGap ?? 28;
+  const pageBottomGap = data.theme.pageBottomGap ?? 36;
 
   return (
     <div
@@ -1042,7 +1128,7 @@ export default function App() {
     >
       {/* Canvas Container (supports Desktop / Tablet / Mobile viewport simulation) */}
       <div
-        className={`mx-auto w-full px-6 pb-20 transition-all duration-200 ${
+        className={`mx-auto w-full px-6 pb-16 transition-all duration-200 ${
           editorOpen && viewport === 'tablet'
             ? 'viewport-tablet max-w-[768px] rounded-xl py-6 shadow-xl'
             : editorOpen && viewport === 'mobile'
@@ -1053,12 +1139,15 @@ export default function App() {
       >
         {/* 1. STICKY HEADER & WORDPRESS-STYLE DYNAMIC MENU */}
         <header
-          className="sticky z-40 mx-auto mb-12 flex w-full flex-wrap items-center justify-between gap-6 border-b py-4 transition-colors"
+          className="sticky z-40 mx-auto flex w-full flex-wrap items-center justify-between gap-6 border-b transition-colors"
           style={{
             top: editorOpen ? '44px' : '0px',
             maxWidth: 'var(--max-width)',
             backgroundColor: 'var(--bg-color)',
             borderColor: 'var(--text-primary)',
+            paddingTop: `${headerPadding}px`,
+            paddingBottom: `${headerPadding}px`,
+            marginBottom: `${headerGap}px`,
           }}
         >
           {canEdit ? (
@@ -1163,15 +1252,17 @@ export default function App() {
           projectIndex={projectIndex}
           customPageIndex={customPageIndex}
           canEdit={canEdit}
-          isEditorOpen={editorOpen}
           selectedBlockIndex={selectedBlockIndex}
           onSelectBlock={setSelectedBlockIndex}
-          onFocusBlockInCms={(bIdx) => {
+          onFocusBlockInCms={(kind, bIdx) => {
             setSelectedBlockIndex(bIdx);
-            const isPg = view === 'page';
-            setCmsTab(isPg ? 'pages' : 'projects');
-            if (isPg) setEditingPageIndex(customPageIndex);
-            else setEditingProjectIndex(projectIndex);
+            setCmsTab('pages');
+            if (kind === 'home') {
+              setEditingPageKind('home');
+            } else if (kind === 'page') {
+              setEditingPageKind('page');
+              setEditingPageIndex(customPageIndex);
+            }
             window.setTimeout(() => {
               document
                 .getElementById(`cms-block-card-${bIdx}`)
@@ -1179,18 +1270,19 @@ export default function App() {
             }, 60);
           }}
           onOpenProject={openProject}
+          onOpenPage={openCustomPage}
           onOpenInfo={openInfoView}
           onNavigateHash={navigateByHash}
-          onAddNewProject={addNewProject}
           onOpenLightbox={handleOpenLightbox}
           onQuickUpload={triggerQuickUpload}
-          onUpdateHomeField={(field, val) =>
-            commitData((prev) => ({ ...prev, home: { ...prev.home, [field]: val } }))
+          onUpdateHomeField={(patch) =>
+            commitData((prev) => ({ ...prev, home: { ...prev.home, ...patch } }))
           }
           onUpdateHomeExtraButton={updateHomeExtraButton}
+          onMoveHomeExtraButton={moveHomeExtraButton}
           onAddHomeExtraButton={addHomeExtraButton}
-          onUpdateBioField={(field, val) =>
-            commitData((prev) => ({ ...prev, bio: { ...prev.bio, [field]: val } }))
+          onUpdateBioField={(patch) =>
+            commitData((prev) => ({ ...prev, bio: { ...prev.bio, ...patch } }))
           }
           onUpdateBioParagraph={(idx, val) =>
             commitData((prev) => {
@@ -1250,29 +1342,12 @@ export default function App() {
             })
           }
           onUpdateBlockField={updateBlock}
-          onUpdatePairItem={(kind, ownerIdx, blockIdx, itemIdx, caption) =>
-            commitData((prev) => {
-              const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-              const col = kind === 'page' ? next.customPages : next.projects;
-              const blk = col[ownerIdx]?.blocks[blockIdx];
-              if (blk && blk.type === 'pair' && blk.items[itemIdx]) {
-                blk.items[itemIdx].caption = caption;
-              }
-              return next;
-            })
-          }
-          onUpdateGridItem={(kind, ownerIdx, blockIdx, colIdx, field, val) =>
-            commitData((prev) => {
-              const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-              const col = kind === 'page' ? next.customPages : next.projects;
-              const blk = col[ownerIdx]?.blocks[blockIdx];
-              if (blk && blk.type === 'grid' && blk.items[colIdx]) {
-                blk.items[colIdx][field] = val;
-              }
-              return next;
-            })
-          }
+          onUpdatePairItem={updatePairItem}
+          onMovePairItem={movePairItem}
+          onUpdateGridItem={updateGridItem}
+          onMoveGridItem={moveGridItem}
           onUpdateButtonItem={updateButtonItem}
+          onMoveButtonInBlock={moveButtonInBlock}
           onAddButtonToBlock={addButtonToBlock}
           onSetGridCols={setGridCols}
           onDuplicateBlock={duplicateBlock}
@@ -1282,75 +1357,51 @@ export default function App() {
           onAddBlock={addBlock}
         />
 
-        {/* 3. PROJECT INDEX SECTION */}
-        <section
-          id="index-section"
-          aria-label="Indice dei progetti"
-          className="mx-auto w-full border-t pt-10"
-          style={{ maxWidth: 'var(--max-width)', borderColor: 'var(--border-color)' }}
-        >
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
-            <span className="inline-flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-              {activeTag ? (
-                <>
-                  Filtro: &ldquo;{activeTag}&rdquo; ({filteredProjects.length}{' '}
-                  {filteredProjects.length === 1 ? 'progetto' : 'progetti'})
-                </>
-              ) : (
-                <>
-                  <EditableText
-                    as="span"
-                    value={data.indexTitle || 'Progetti'}
-                    editable={canEdit}
-                    onCommit={(val) => commitData((prev) => ({ ...prev, indexTitle: val }))}
-                  />
-                  <span>({visibleProjects.length})</span>
-                </>
-              )}
-            </span>
-            {activeTag && (
-              <button
-                type="button"
-                onClick={() => setActiveTag(null)}
-                className="text-xs underline underline-offset-4 transition-opacity hover:opacity-65"
-                style={{ color: 'var(--accent-color)' }}
+        {/* 3. LEGACY ARCHIVE INDEX (only rendered if imported backup actually contains projects) */}
+        {visibleProjects.length > 0 && (
+          <section
+            id="index-section"
+            aria-label="Indice lavori"
+            className="mx-auto w-full border-t pt-8"
+            style={{
+              maxWidth: 'var(--max-width)',
+              borderColor: 'var(--border-color)',
+              marginBottom: `${pageBottomGap}px`,
+            }}
+          >
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+              <span
+                className="inline-flex items-center gap-1.5 text-xs tabular-nums"
+                style={{ color: 'var(--text-secondary)' }}
               >
-                Mostra tutti
-              </button>
-            )}
-          </div>
-
-          {visibleProjects.length === 0 ? (
-            <div
-              className="flex flex-col items-center gap-3.5 rounded-[4px] border border-dashed px-6 py-12 text-center"
-              style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
-            >
-              <EditableText
-                as="p"
-                value={
-                  data.indexEmptyText ||
-                  'Nessun progetto ancora inserito nel portfolio. Aggiungi i tuoi lavori dal gestionale.'
-                }
-                editable={canEdit}
-                onCommit={(val) => commitData((prev) => ({ ...prev, indexEmptyText: val }))}
-                className="text-[13.5px]"
-              />
-              {editorOpen && (
+                {activeTag ? (
+                  <>
+                    Filtro: &ldquo;{activeTag}&rdquo; ({filteredProjects.length})
+                  </>
+                ) : (
+                  <>
+                    <EditableText
+                      as="span"
+                      value={data.indexTitle || 'Archivio'}
+                      editable={canEdit}
+                      onCommit={(val) => commitData((prev) => ({ ...prev, indexTitle: val }))}
+                    />
+                    <span>({visibleProjects.length})</span>
+                  </>
+                )}
+              </span>
+              {activeTag && (
                 <button
                   type="button"
-                  onClick={addNewProject}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] px-4 py-2 text-xs font-medium transition-opacity hover:opacity-85"
-                  style={{
-                    backgroundColor: 'var(--accent-color)',
-                    color: 'var(--accent-contrast)',
-                  }}
+                  onClick={() => setActiveTag(null)}
+                  className="text-xs underline underline-offset-4 transition-opacity hover:opacity-65"
+                  style={{ color: 'var(--accent-color)' }}
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Crea il primo progetto</span>
+                  Mostra tutti
                 </button>
               )}
             </div>
-          ) : (
+
             <div className={`responsive-index-grid grid items-start ${gridLayoutClass}`}>
               {filteredProjects.map(({ proj, origIdx }) => {
                 const isCurrent = view === 'project' && projectIndex === origIdx;
@@ -1377,7 +1428,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => openProject(origIdx)}
-                        aria-label={`Apri progetto ${proj.title}`}
+                        aria-label={`Apri ${proj.title}`}
                         className={`overflow-hidden rounded-[3px] border transition-transform duration-200 group-hover:-translate-y-0.5 ${
                           isList ? 'w-24 shrink-0' : 'w-full'
                         }`}
@@ -1414,34 +1465,13 @@ export default function App() {
                             •
                           </span>
                         )}
-                        {canEdit ? (
-                          <EditableText
-                            as="span"
-                            value={proj.title}
-                            editable={true}
-                            onCommit={(val) =>
-                              commitData((prev) => ({
-                                ...prev,
-                                projects: prev.projects.map((p, i) =>
-                                  i === origIdx ? { ...p, title: val } : p
-                                ),
-                              }))
-                            }
-                          />
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openProject(origIdx)}
-                            className="text-left transition-opacity hover:opacity-65"
-                          >
-                            {proj.title}
-                          </button>
-                        )}
-                        {editorOpen && proj.status === 'draft' && (
-                          <span className="ml-1.5 text-[11px] font-medium text-amber-700">
-                            · Bozza
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => openProject(origIdx)}
+                          className="text-left transition-opacity hover:opacity-65"
+                        >
+                          {proj.title}
+                        </button>
                       </div>
                     </div>
 
@@ -1477,12 +1507,12 @@ export default function App() {
                 );
               })}
             </div>
-          )}
-        </section>
+          </section>
+        )}
 
         {/* 4. TWO-COLUMN EDITORIAL FOOTER */}
         <footer
-          className="responsive-split mx-auto mt-20 grid w-full grid-cols-1 items-center gap-8 border-y py-8 text-xs md:grid-cols-[220px_1fr]"
+          className="responsive-split mx-auto grid w-full grid-cols-1 items-center gap-8 border-y py-7 text-xs md:grid-cols-[220px_1fr]"
           style={{
             maxWidth: 'var(--max-width)',
             borderColor: 'var(--text-primary)',
@@ -1571,8 +1601,16 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
-            setEditingProjectIndex(projectIndex);
-            setEditingPageIndex(customPageIndex);
+            if (view === 'page') {
+              setEditingPageKind('page');
+              setEditingPageIndex(customPageIndex);
+              setCmsTab('pages');
+            } else if (view === 'info') {
+              setCmsTab('bio');
+            } else {
+              setEditingPageKind('home');
+              setCmsTab('pages');
+            }
             setEditorOpen(true);
             setPreviewMode(false);
           }}
@@ -1588,7 +1626,7 @@ export default function App() {
         isOpen={editorOpen}
         data={data}
         activeTab={cmsTab}
-        editingProjectIndex={editingProjectIndex}
+        editingPageKind={editingPageKind}
         editingPageIndex={editingPageIndex}
         selectedBlockIndex={selectedBlockIndex}
         viewport={viewport}
@@ -1609,46 +1647,35 @@ export default function App() {
           setCmsTab(tab);
           if (tab === 'bio' && view !== 'info') {
             openInfoView();
-          } else if (tab === 'pages' && data.customPages.length > 0 && view !== 'page') {
-            openCustomPage(Math.min(editingPageIndex, data.customPages.length - 1));
+          } else if (tab === 'pages') {
+            if (editingPageKind === 'home' && view !== 'home') {
+              openHomeView();
+            } else if (
+              editingPageKind === 'page' &&
+              data.customPages.length > 0 &&
+              view !== 'page'
+            ) {
+              openCustomPage(Math.min(editingPageIndex, data.customPages.length - 1));
+            }
           }
         }}
         onChangeViewport={setViewport}
         onTogglePreview={() => setPreviewMode((p) => !p)}
         onUndo={handleUndo}
         onRedo={handleRedo}
-        onSelectProject={openProject}
+        onSelectHomeInPages={openHomeView}
         onSelectPage={openCustomPage}
-        onAddNewProject={addNewProject}
-        onDeleteProject={deleteProject}
         onAddNewPage={addNewPage}
         onDeletePage={deletePage}
-        onMoveCollectionItem={(kind, idx, dir) => {
-          const target = idx + dir;
+        onMovePage={movePage}
+        onUpdatePageField={(idx, patch) => {
           commitData((prev) => {
             const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-            const col = kind === 'page' ? next.customPages : next.projects;
-            if (target < 0 || target >= col.length) return next;
-            [col[idx], col[target]] = [col[target], col[idx]];
-            return next;
-          });
-          if (kind === 'project') {
-            setEditingProjectIndex(target);
-            if (view === 'project' && projectIndex === idx) setProjectIndex(target);
-          } else {
-            setEditingPageIndex(target);
-            if (view === 'page' && customPageIndex === idx) setCustomPageIndex(target);
-          }
-        }}
-        onUpdateOwnerField={(kind, idx, patch) => {
-          commitData((prev) => {
-            const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-            const col = kind === 'page' ? next.customPages : next.projects;
-            if (col[idx]) {
-              Object.assign(col[idx], patch);
-              if (kind === 'page' && typeof patch.title === 'string') {
+            if (next.customPages[idx]) {
+              Object.assign(next.customPages[idx], patch);
+              if (typeof patch.title === 'string') {
                 const linked = next.menu.find(
-                  (m) => m.type === 'page' && m.target === col[idx].id
+                  (m) => m.type === 'page' && m.target === next.customPages[idx].id
                 );
                 if (linked) linked.label = patch.title;
               }
@@ -1656,30 +1683,22 @@ export default function App() {
             return next;
           });
         }}
-        onUpdateOwnerSlug={(kind, idx, rawSlug) => {
+        onUpdatePageSlug={(idx, rawSlug) => {
           const clean = slugify(rawSlug);
           commitData((prev) => {
             const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-            const col = kind === 'page' ? next.customPages : next.projects;
-            const item = col[idx];
+            const item = next.customPages[idx];
             if (!item) return next;
             const oldId = item.id;
             item.id = clean;
             next.menu.forEach((m) => {
-              if (
-                ((kind === 'page' && m.type === 'page') ||
-                  (kind === 'project' && m.type === 'project')) &&
-                m.target === oldId
-              ) {
+              if (m.type === 'page' && m.target === oldId) {
                 m.target = clean;
               }
             });
             return next;
           });
-          if (
-            (kind === 'project' && view === 'project' && projectIndex === idx) ||
-            (kind === 'page' && view === 'page' && customPageIndex === idx)
-          ) {
+          if (view === 'page' && customPageIndex === idx) {
             updateUrlHash(clean);
           }
         }}
@@ -1692,28 +1711,10 @@ export default function App() {
         onMoveBlock={moveBlock}
         onRemoveBlock={removeBlock}
         onUpdateBlock={updateBlock}
-        onUpdatePairItem={(kind, ownerIdx, blockIdx, itemIdx, patch) => {
-          commitData((prev) => {
-            const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-            const col = kind === 'page' ? next.customPages : next.projects;
-            const blk = col[ownerIdx]?.blocks[blockIdx];
-            if (blk && blk.type === 'pair' && blk.items[itemIdx]) {
-              Object.assign(blk.items[itemIdx], patch);
-            }
-            return next;
-          });
-        }}
-        onUpdateGridItem={(kind, ownerIdx, blockIdx, colIdx, patch) => {
-          commitData((prev) => {
-            const next: PortfolioData = JSON.parse(JSON.stringify(prev));
-            const col = kind === 'page' ? next.customPages : next.projects;
-            const blk = col[ownerIdx]?.blocks[blockIdx];
-            if (blk && blk.type === 'grid' && blk.items[colIdx]) {
-              Object.assign(blk.items[colIdx], patch);
-            }
-            return next;
-          });
-        }}
+        onUpdatePairItem={updatePairItem}
+        onMovePairItem={movePairItem}
+        onUpdateGridItem={updateGridItem}
+        onMoveGridItem={moveGridItem}
         onSetGridCols={setGridCols}
         onAddButtonToBlock={addButtonToBlock}
         onUpdateButtonItem={updateButtonItem}
@@ -1721,6 +1722,7 @@ export default function App() {
         onMoveButtonInBlock={moveButtonInBlock}
         onAddHomeExtraButton={addHomeExtraButton}
         onUpdateHomeExtraButton={updateHomeExtraButton}
+        onMoveHomeExtraButton={moveHomeExtraButton}
         onRemoveHomeExtraButton={removeHomeExtraButton}
         onAddMenuItem={(type: MenuItemType) => {
           commitData((prev) => {
@@ -1730,26 +1732,22 @@ export default function App() {
               label:
                 type === 'url'
                   ? 'Instagram'
-                  : type === 'tag'
-                  ? 'Fotografia'
-                  : type === 'project'
-                  ? 'Progetto'
+                  : type === 'home'
+                  ? 'Home'
+                  : type === 'info'
+                  ? 'Chi sono'
                   : 'Pagina',
               type,
               target:
                 type === 'page'
                   ? prev.customPages[0]?.id || ''
-                  : type === 'project'
-                  ? prev.projects[0]?.id || ''
                   : type === 'url'
                   ? 'https://'
                   : '',
               visible: true,
               newTab: type === 'url',
             };
-            const nextBtnIdx = nextMenu.findIndex((m) => m.type === 'next');
-            if (nextBtnIdx >= 0) nextMenu.splice(nextBtnIdx, 0, newItem);
-            else nextMenu.push(newItem);
+            nextMenu.push(newItem);
             return { ...prev, menu: nextMenu };
           });
         }}

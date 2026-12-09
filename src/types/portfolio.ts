@@ -1,20 +1,22 @@
 export type ColorScheme = 'white' | 'paper' | 'gallery' | 'dark';
 export type FontFamilyPreset = 'sans' | 'serif' | 'mono';
 export type GridLayoutPreset = 'cols-4' | 'cols-3' | 'cols-2' | 'list';
-export type HomeLayoutPreset = 'wireframe' | 'left' | 'center' | 'split';
+export type HomeLayoutPreset = 'wireframe' | 'left' | 'center' | 'split' | 'blocks-only';
 export type MaxWidthPreset = '880px' | '1040px' | '1280px';
 export type AspectPreset = 'auto' | '16/9' | '4/3' | '1/1' | '3/4';
 
 export type MenuItemType = 'home' | 'info' | 'page' | 'project' | 'tag' | 'url' | 'next';
 export type PublishStatus = 'published' | 'draft';
 export type AlignOption = 'left' | 'center' | 'right';
+export type HorizontalSide = 'left' | 'right';
 export type ImageFitOption = 'cover' | 'contain';
 export type DividerStyle = 'none' | 'solid' | 'dashed' | 'dotted' | 'double' | 'short' | 'symbol';
 export type ButtonVariant = 'accent' | 'solid' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 export type ViewportMode = 'desktop' | 'tablet' | 'mobile';
-export type CmsTab = 'projects' | 'pages' | 'menu' | 'bio' | 'style' | 'export';
+export type CmsTab = 'pages' | 'menu' | 'bio' | 'style' | 'export';
 export type AppView = 'home' | 'info' | 'project' | 'page';
+export type BlockOwnerKind = 'home' | 'page' | 'project';
 export type DriveSyncStatus =
   | 'disconnected'
   | 'needs-permission'
@@ -33,6 +35,16 @@ export interface ThemeSettings {
   homeLayout: HomeLayoutPreset;
   maxWidth: MaxWidthPreset;
   thumbAspect?: AspectPreset;
+  /** Vertical gap between sections/blocks in px */
+  sectionGap?: number;
+  /** Default gap between columns in multi-column grids in px */
+  columnGap?: number;
+  /** Space below sticky header in px */
+  headerGap?: number;
+  /** Space between stage content and footer in px */
+  pageBottomGap?: number;
+  /** Vertical padding inside sticky header in px */
+  headerPadding?: number;
 }
 
 export interface MenuItem {
@@ -59,10 +71,19 @@ export interface HomeData {
   headline: string;
   intro: string;
   ctaText: string;
+  ctaUrl?: string;
   secondaryCtaText?: string;
+  secondaryCtaUrl?: string;
   heroImageUrl: string;
   heroAspect?: AspectPreset;
+  heroWidth?: string;
+  heroMaxHeight?: string;
+  heroFit?: ImageFitOption;
+  heroCaption?: string;
+  heroSide?: HorizontalSide;
+  heroGap?: number;
   extraButtons?: ActionButtonItem[];
+  blocks?: ContentBlock[];
 }
 
 export interface CvItem {
@@ -88,6 +109,10 @@ export interface BioData {
   showPortrait: boolean;
   portraitUrl: string;
   portraitAspect?: AspectPreset;
+  portraitWidth?: string;
+  portraitMaxHeight?: string;
+  portraitCaption?: string;
+  portraitSide?: HorizontalSide;
   intro: string;
   methodTitle?: string;
   contactsTitle?: string;
@@ -96,7 +121,12 @@ export interface BioData {
   contacts: ContactItem[];
 }
 
-export interface SingleBlock {
+export interface BlockSpacingFields {
+  marginTop?: number;
+  marginBottom?: number;
+}
+
+export interface SingleBlock extends BlockSpacingFields {
   type: 'single';
   width: string;
   align: AlignOption;
@@ -111,15 +141,18 @@ export interface SingleBlock {
 export interface PairColumnItem {
   caption: string;
   imageUrl: string;
+  width?: string;
+  align?: AlignOption;
   aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
   svg?: string;
 }
 
-export interface PairBlock {
+export interface PairBlock extends BlockSpacingFields {
   type: 'pair';
   ratio: string;
+  gap?: string;
   items: PairColumnItem[];
 }
 
@@ -127,6 +160,8 @@ export interface GridColumnItem {
   kind: 'image' | 'text';
   caption?: string;
   imageUrl?: string;
+  width?: string;
+  align?: AlignOption;
   aspect?: AspectPreset;
   maxHeight?: string;
   imgFit?: ImageFitOption;
@@ -135,14 +170,14 @@ export interface GridColumnItem {
   text?: string;
 }
 
-export interface GridBlock {
+export interface GridBlock extends BlockSpacingFields {
   type: 'grid';
   cols: string;
   gap: string;
   items: GridColumnItem[];
 }
 
-export interface TextBlock {
+export interface TextBlock extends BlockSpacingFields {
   type: 'text';
   width: string;
   align: AlignOption;
@@ -151,7 +186,7 @@ export interface TextBlock {
   accentHeading?: boolean;
 }
 
-export interface VideoBlock {
+export interface VideoBlock extends BlockSpacingFields {
   type: 'video';
   width: string;
   align: AlignOption;
@@ -159,7 +194,7 @@ export interface VideoBlock {
   caption: string;
 }
 
-export interface SpacerBlock {
+export interface SpacerBlock extends BlockSpacingFields {
   type: 'spacer';
   height: number;
   showLine: boolean;
@@ -170,14 +205,16 @@ export interface SpacerBlock {
   useAccentColor?: boolean;
 }
 
-export interface ButtonsBlock {
+export interface ButtonsBlock extends BlockSpacingFields {
   type: 'buttons';
   align: AlignOption;
   items: ActionButtonItem[];
 }
 
-export interface CalloutBlock {
+export interface CalloutBlock extends BlockSpacingFields {
   type: 'callout';
+  width?: string;
+  align?: AlignOption;
   title: string;
   subtitle: string;
   linkText: string;
@@ -364,23 +401,36 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     homeLayout: 'wireframe',
     maxWidth: '1040px',
     thumbAspect: 'auto',
+    sectionGap: 24,
+    columnGap: 16,
+    headerGap: 28,
+    pageBottomGap: 40,
+    headerPadding: 14,
   },
   menu: [
     { id: 'm-home', label: 'Home', type: 'home', target: '', visible: true, newTab: false },
     { id: 'm-info', label: 'Chi sono', type: 'info', target: '', visible: true, newTab: false },
-    { id: 'm-next', label: 'next →', type: 'next', target: '', visible: true, newTab: false },
   ],
   home: {
     eyebrow: 'Visual & Graphic Design — Roma',
     headline:
       'Progettazione visiva, grafica di pubblica utilità, editoria e ricerca fotografica.',
     intro:
-      'Spazio editoriale dedicato a sistemi di comunicazione chiari, identità visive culturali e pubblicazioni indipendenti. Apri il gestionale per personalizzare testi, menu e aggiungere i tuoi progetti.',
-    ctaText: 'Esplora i progetti →',
+      'Spazio editoriale dedicato a sistemi di comunicazione chiari, identità visive culturali e pubblicazioni indipendenti.',
+    ctaText: '',
+    ctaUrl: '',
     secondaryCtaText: 'Chi sono & CV',
+    secondaryCtaUrl: '#info',
     heroImageUrl: DEFAULT_HERO_IMAGE,
     heroAspect: 'auto',
+    heroWidth: '100%',
+    heroMaxHeight: '',
+    heroFit: 'cover',
+    heroCaption: '',
+    heroSide: 'left',
+    heroGap: 32,
     extraButtons: [],
+    blocks: [],
   },
   bio: {
     title: 'Chi sono & Approccio Progettuale',
@@ -388,6 +438,10 @@ export const DEFAULT_PORTFOLIO_DATA: PortfolioData = {
     showPortrait: true,
     portraitUrl: DEFAULT_BIO_IMAGE,
     portraitAspect: 'auto',
+    portraitWidth: '240px',
+    portraitMaxHeight: '',
+    portraitCaption: '',
+    portraitSide: 'right',
     intro:
       'Sono una progettista grafica con sede a Roma. Il mio lavoro si concentra sulla grafica di pubblica utilità, il design editoriale, l’identità visiva per istituzioni culturali e la ricerca fotografica contemporanea.',
     methodTitle: 'Metodo & Pratica',
