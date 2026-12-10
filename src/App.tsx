@@ -464,6 +464,19 @@ export default function App() {
               acc.push({ src: safeUrl(it.imageUrl), caption: it.caption || fallbackCap });
             }
           });
+        } else if (b.type === 'caseStudy') {
+          (b.items || []).forEach((it) => {
+            if (it.imageUrl?.trim()) {
+              acc.push({
+                src: safeUrl(it.imageUrl),
+                caption: it.imageCaption || it.title || fallbackCap,
+              });
+            }
+          });
+        } else if (b.type === 'container') {
+          (b.columns || []).forEach((col) => {
+            acc.push(...collectFromBlocks(col.blocks || [], fallbackCap));
+          });
         }
       });
       return acc;
@@ -546,6 +559,31 @@ export default function App() {
               blk.items[req.subIdx].imageUrl = dataUrl;
             } else if (blk.type === 'gallery' && req.subIdx !== undefined && blk.items[req.subIdx]) {
               blk.items[req.subIdx].imageUrl = dataUrl;
+            } else if (blk.type === 'caseStudy' && req.subIdx !== undefined && blk.items[req.subIdx]) {
+              blk.items[req.subIdx].imageUrl = dataUrl;
+            } else if (
+              blk.type === 'container' &&
+              req.containerColIdx !== undefined &&
+              req.childBlockIdx !== undefined
+            ) {
+              const child = blk.columns?.[req.containerColIdx]?.blocks?.[req.childBlockIdx];
+              if (child) {
+                if (child.type === 'single') {
+                  child.imageUrl = dataUrl;
+                } else if (
+                  child.type === 'gallery' &&
+                  req.subIdx !== undefined &&
+                  child.items[req.subIdx]
+                ) {
+                  child.items[req.subIdx].imageUrl = dataUrl;
+                } else if (
+                  child.type === 'caseStudy' &&
+                  req.subIdx !== undefined &&
+                  child.items[req.subIdx]
+                ) {
+                  child.items[req.subIdx].imageUrl = dataUrl;
+                }
+              }
             }
           }
         }
@@ -653,7 +691,11 @@ export default function App() {
       const next: PortfolioData = JSON.parse(JSON.stringify(prev));
       const list = getBlockList(next, kind, ownerIdx);
       if (list && list[blockIdx]) {
-        list[blockIdx] = { ...list[blockIdx], ...patch } as ContentBlock;
+        if (patch.type && patch.type !== list[blockIdx].type) {
+          list[blockIdx] = patch as ContentBlock;
+        } else {
+          list[blockIdx] = { ...list[blockIdx], ...patch } as ContentBlock;
+        }
       }
       return next;
     });

@@ -135,6 +135,16 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     for (const bl of blocks || []) {
       if (bl.type === 'text' && bl.richHtml) {
         bl.richHtml = sanitizeRichHtml(bl.richHtml);
+      } else if (bl.type === 'caseStudy') {
+        for (const it of bl.items || []) {
+          if (it.richHtml) {
+            it.richHtml = sanitizeRichHtml(it.richHtml);
+          }
+        }
+      } else if (bl.type === 'container') {
+        for (const col of bl.columns || []) {
+          sanitizeBlockList(col.blocks);
+        }
       }
     }
   };
@@ -390,10 +400,79 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     .lb-nav { position:absolute; top:50%; transform:translateY(-50%); color:#fff; background:rgba(255,255,255,.14); border-radius:999px; width:38px; height:38px; display:flex; align-items:center; justify-content:center; font-size:16px; }
     .lb-prev { left:.25rem; } .lb-next { right:.25rem; }
     .lb-cap { text-align:center; font-size:13px; color:rgba(255,255,255,.85); }
+    .el-container { display:grid; width:100%; max-width:var(--block-width, 100%); }
+    .el-container-box { display:flex; flex-direction:column; min-width:0; }
+    .el-cs { width:100%; max-width:var(--block-width, 100%); container-type:inline-size; overflow-wrap:break-word; }
+    .el-cs-list { border-top:1px solid var(--border-color); }
+    .el-cs-row { border-bottom:1px solid var(--border-color); }
+    .el-cs-row-trigger { width:100%; display:flex; flex-direction:column; align-items:flex-start; gap:.75rem; padding:1.1rem 0; text-align:left; }
+    .el-cs-eyebrow { font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-secondary); margin-bottom:.25rem; }
+    .el-cs-title { font-family:var(--font-display); font-size:17.5px; font-weight:var(--heading-weight); letter-spacing:var(--heading-letter-spacing); line-height:1.25; color:var(--text-primary); }
+    .el-cs-summary { font-size:13.5px; color:var(--text-secondary); margin-top:.3rem; line-height:1.55; max-width:68ch; }
+    .el-cs-cta { flex-shrink:0; display:inline-flex; align-items:center; gap:.4rem; font-size:12px; font-weight:500; color:var(--accent-color); padding:.35rem .7rem; border:1px solid var(--border-color); border-radius:4px; white-space:nowrap; }
+    .el-cs-chev { display:inline-block; transition:transform .2s ease; }
+    .el-cs-row.open .el-cs-chev { transform:rotate(180deg); }
+    .el-cs-row-panel { display:none; padding:.25rem 0 1.5rem 0; }
+    .el-cs-row.open .el-cs-row-panel { display:block; }
+    .el-cs-grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:1rem; }
+    .el-cs-card { display:flex; flex-direction:column; justify-content:space-between; gap:1rem; padding:1.15rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface-color); text-align:left; transition:border-color .18s ease; }
+    .el-cs-card:hover, .el-cs-card.active { border-color:var(--accent-color); }
+    .el-cs-card-thumb { width:100%; aspect-ratio:16/10; border-radius:3px; overflow:hidden; border:1px solid var(--border-color); background:var(--bg-color); margin-bottom:.75rem; }
+    .el-cs-card-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+    .el-cs-grid-panel { display:none; margin-top:1rem; padding:1.25rem; border:1px solid var(--border-color); border-radius:4px; background:var(--surface-color); }
+    .el-cs-grid-panel.open { display:block; }
+    .el-cs-grid-panel-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; padding-bottom:.9rem; margin-bottom:1.15rem; border-bottom:1px solid var(--border-color); }
+    .el-cs-detail { display:grid; grid-template-columns:minmax(0, 1fr); gap:1.25rem; align-items:start; }
+    .el-cs-meta { border-top:1px solid var(--border-color); }
+    .el-cs-meta-row { padding:.6rem 0; border-bottom:1px solid var(--border-color); display:flex; flex-direction:column; gap:.15rem; }
+    .el-cs-meta-row dt { font-size:10.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-secondary); }
+    .el-cs-meta-row dd { font-size:13px; color:var(--text-primary); font-weight:500; }
+    .el-cs-content-col { display:flex; flex-direction:column; gap:1rem; min-width:0; }
+    .el-cs-modal-overlay { position:fixed; inset:0; z-index:1600; background:rgba(12,12,13,.62); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; padding:1.25rem; }
+    .el-cs-modal-overlay.open { display:flex; }
+    .el-cs-modal-sheet { width:100%; max-width:960px; max-height:90vh; background:var(--bg-color); color:var(--text-primary); border:1px solid var(--border-color); border-radius:6px; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 24px 60px rgba(0,0,0,.28); }
+    .el-cs-modal-head { display:flex; align-items:flex-start; justify-content:space-between; gap:1rem; padding:1.15rem 1.5rem; border-bottom:1px solid var(--border-color); flex-shrink:0; }
+    .el-cs-modal-title { font-family:var(--font-display); font-size:22px; font-weight:var(--heading-weight); letter-spacing:var(--heading-letter-spacing); line-height:1.2; }
+    .el-cs-modal-controls { display:flex; align-items:center; gap:.45rem; flex-shrink:0; }
+    .el-cs-modal-btn { width:32px; height:32px; border:1px solid var(--border-color); border-radius:4px; display:inline-flex; align-items:center; justify-content:center; font-size:14px; color:var(--text-primary); }
+    .el-cs-modal-body { flex:1; overflow-y:auto; padding:1.5rem; container-type:inline-size; }
+    @container (min-width:520px) { .el-cs-row-trigger { flex-direction:row; align-items:center; justify-content:space-between; gap:1.5rem; } }
+    @container (min-width:580px) { .el-cs-detail { grid-template-columns:var(--cs-meta-w, 240px) minmax(0, 1fr); gap:2rem; } .el-cs-meta-col.is-sticky { position:sticky; top:1rem; } }
+    @container (min-width:480px) { .el-cs-grid.cols-2, .el-cs-grid.cols-3 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+    @container (min-width:720px) { .el-cs-grid.cols-3 { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+    .el-code-wrap { width:100%; max-width:var(--block-width, 100%); }
+    .el-code-box { width:100%; border-radius:6px; border:1px solid #272930; overflow:hidden; }
+    .el-code-dark { background:#141518; color:#e6e7ea; border-color:#272930; }
+    .el-code-dark .el-code-head { background:#1b1d22; border-bottom:1px solid #272930; color:#a1a6b3; }
+    .el-code-dark .el-code-nums { color:#5c6375; border-right:1px solid #23262e; }
+    .el-code-dark .el-code-copy { border:1px solid #353844; color:#e6e7ea; }
+    .el-code-dark .tok-comment { color:#7d8699; font-style:italic; }
+    .el-code-dark .tok-string { color:#98d4a2; }
+    .el-code-dark .tok-keyword { color:#93c5fd; font-weight:500; }
+    .el-code-dark .tok-builtin { color:#f6c97a; }
+    .el-code-dark .tok-number { color:#f0a986; }
+    .el-code-light { background:var(--surface-color); color:var(--text-primary); border-color:var(--border-color); }
+    .el-code-light .el-code-head { background:var(--bg-color); border-bottom:1px solid var(--border-color); color:var(--text-secondary); }
+    .el-code-light .el-code-nums { color:var(--text-secondary); opacity:.55; border-right:1px solid var(--border-color); }
+    .el-code-light .el-code-copy { border:1px solid var(--border-color); color:var(--text-primary); }
+    .el-code-light .tok-comment { color:#6b7280; font-style:italic; }
+    .el-code-light .tok-string { color:#15803d; }
+    .el-code-light .tok-keyword { color:#1d4ed8; font-weight:500; }
+    .el-code-light .tok-builtin { color:#b45309; }
+    .el-code-light .tok-number { color:#c2410c; }
+    .el-code-head { display:flex; align-items:center; justify-content:space-between; gap:.75rem; padding:.5rem .9rem; font-size:11.5px; }
+    .el-code-title { font-family:"IBM Plex Mono",ui-monospace,monospace; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .el-code-meta { display:flex; align-items:center; gap:.55rem; flex-shrink:0; }
+    .el-code-lang { font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; opacity:.75; }
+    .el-code-copy { border-radius:4px; padding:.2rem .55rem; font-size:10.5px; font-weight:500; }
+    .el-code-scroll { overflow:auto; }
+    .el-code-grid { display:flex; min-width:100%; font-family:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px; line-height:1.65; }
+    .el-code-nums { user-select:none; text-align:right; padding:.85rem .75rem; font-variant-numeric:tabular-nums; flex-shrink:0; }
+    .el-code-pre { margin:0; padding:.85rem 1rem; flex:1; tab-size:2; white-space:pre; font-family:inherit; }
     @media (min-width:1024px) { .hide-on-desktop { display:none !important; } }
     @media (min-width:640px) and (max-width:1023px) { .hide-on-tablet { display:none !important; } }
     @media (max-width:639px) { .hide-on-mobile { display:none !important; } }
-    @media (max-width:820px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:repeat(2,1fr); } .project-index.layout-list { grid-template-columns:1fr; } .media-row-2,.el-grid,.el-gallery-grid,.el-tabs.is-vertical,.el-form-grid,.bio-grid,.bio-top-split,.home-hero.layout-split,.home-hero.layout-wireframe,.site-footer { grid-template-columns:1fr !important; } .home-hero.layout-wireframe.media-right .home-media-col,.home-hero.layout-wireframe.media-right .home-wireframe-content,.bio-top-split.portrait-left .bio-portrait-wrap,.bio-top-split.portrait-left .bio-head-wrap { order:unset; } .bio-portrait-wrap { max-width:240px; } .cv-list li { grid-template-columns:1fr; gap:.25rem; } }
+    @media (max-width:820px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:repeat(2,1fr); } .project-index.layout-list { grid-template-columns:1fr; } .media-row-2,.el-grid,.el-container,.el-gallery-grid,.el-tabs.is-vertical,.el-form-grid,.el-cs-detail,.el-cs-grid.cols-2,.el-cs-grid.cols-3,.bio-grid,.bio-top-split,.home-hero.layout-split,.home-hero.layout-wireframe,.site-footer { grid-template-columns:1fr !important; } .el-cs-meta-col.is-sticky { position:static; } .home-hero.layout-wireframe.media-right .home-media-col,.home-hero.layout-wireframe.media-right .home-wireframe-content,.bio-top-split.portrait-left .bio-portrait-wrap,.bio-top-split.portrait-left .bio-head-wrap { order:unset; } .bio-portrait-wrap { max-width:240px; } .cv-list li { grid-template-columns:1fr; gap:.25rem; } }
     @media (max-width:520px) { .project-index,.project-index.layout-cols-3,.project-index.layout-cols-2 { grid-template-columns:1fr; } }
   </style>
 </head>
@@ -411,13 +490,14 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     <div class="footer-media-box" style="${footerBoxStyle}">${footerVisual}</div>
     <div class="footer-text-box"><div class="footer-title-line">${escapeHtml(publicData.footerCopy)}</div><div>${escapeHtml(publicData.footerNote)}</div></div>
   </footer>
+  <div class="el-cs-modal-overlay" id="cs-modal" role="dialog" aria-modal="true" aria-labelledby="cs-modal-title"><div class="el-cs-modal-sheet"><div class="el-cs-modal-head"><div style="min-width:0;"><div class="el-cs-eyebrow" id="cs-modal-eyebrow"></div><h2 class="el-cs-modal-title" id="cs-modal-title"></h2></div><div class="el-cs-modal-controls"><button type="button" class="el-cs-modal-btn" id="cs-prev" aria-label="Precedente">←</button><span id="cs-counter" style="font-size:11.5px;color:var(--text-secondary);font-variant-numeric:tabular-nums;"></span><button type="button" class="el-cs-modal-btn" id="cs-next" aria-label="Successivo">→</button><button type="button" class="el-cs-modal-btn" id="cs-close" aria-label="Chiudi">✕</button></div></div><div class="el-cs-modal-body" id="cs-modal-body"></div></div></div>
   <div class="lb-overlay" id="lb-overlay"><div class="lb-top"><span id="lb-count"></span><button type="button" id="lb-close" style="color:#fff;font-size:20px;">✕</button></div><div class="lb-stage"><button type="button" class="lb-nav lb-prev" id="lb-prev">←</button><img id="lb-img" src="" alt=""><button type="button" class="lb-nav lb-next" id="lb-next">→</button></div><div class="lb-cap" id="lb-cap"></div></div>
   <script>
     const DATA = ${embeddedData};
     const FONT_MAP = ${fontMapJson};
     const HEADING_SIZES = { h1:'calc(2.15rem * var(--heading-scale,1))', h2:'calc(1.6rem * var(--heading-scale,1))', h3:'calc(1.25rem * var(--heading-scale,1))', h4:'calc(1.05rem * var(--heading-scale,1))', h5:'calc(0.95rem * var(--heading-scale,1))', h6:'calc(0.85rem * var(--heading-scale,1))' };
     const SHADOW_MAP = { sm:'0 1px 4px rgba(0,0,0,.07)', md:'0 8px 24px rgba(0,0,0,.10)', lg:'0 18px 44px rgba(0,0,0,.16)' };
-    let state = { view: 'home', projectIndex: 0, pageIndex: 0, activeTag: null, lb: [], lbIdx: 0 };
+    let state = { view: 'home', projectIndex: 0, pageIndex: 0, activeTag: null, lb: [], lbIdx: 0, csBlocks: [], csModalBlockIdx: -1, csModalItemIdx: -1, codeSnippets: [] };
     const stageEl = document.getElementById('project-stage'), indexSecEl = document.getElementById('index-section'), gridEl = document.getElementById('project-grid'), statusEl = document.getElementById('index-status'), resetBtn = document.getElementById('btn-reset-filter'), navEl = document.getElementById('top-nav');
     const esc = s => s == null ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     const safeHref = u => { if (!u) return ''; const v = String(u).trim(); if (v.startsWith('#')) return v; if (v.startsWith('data:image/')) return v; if (/^(https?:|mailto:|tel:|\\/|\\.\\/|\\.\\.\\/)/i.test(v)) return v; if (!v.includes(':')) return v; return '#'; };
@@ -518,6 +598,55 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       if (/\\.(mp4|webm|ogg)(\\?.*)?$/i.test(u)) return '<div class="el-video-wrap"><video src="' + esc(safeHref(u)) + '" controls playsinline' + (bl.autoplay ? ' autoplay muted' : (bl.muted ? ' muted' : '')) + (bl.loop ? ' loop' : '') + '></video></div>';
       return '';
     };
+    const CODE_LANG_LABELS = { 'apps-script':'Google Apps Script', javascript:'JavaScript', typescript:'TypeScript', python:'Python', html:'HTML', css:'CSS', json:'JSON', sql:'SQL', prompt:'Prompt AI', text:'Testo' };
+    const CODE_TOK_RE = /(\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/|#[^\\n]*|\`(?:\\\\[\\s\\S]|[^\`])*\`|'(?:\\\\.|[^'\\\\])*'|"(?:\\\\.|[^"\\\\])*"|\\b(?:const|let|var|function|return|if|else|for|while|switch|case|break|continue|throw|try|catch|finally|new|async|await|class|extends|import|export|from|default|typeof|instanceof|in|of|true|false|null|undefined|def|elif|pass|None|True|False|SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|JOIN|ORDER|BY|GROUP|AS|AND|OR|NOT)\\b|\\b(?:CalendarApp|SpreadsheetApp|DocumentApp|DriveApp|GmailApp|MailApp|FormApp|SlidesApp|Utilities|Logger|PropertiesService|ScriptApp|UrlFetchApp|HtmlService|ContentService|Date|Math|JSON|Object|Array|String|Number|Boolean|Promise|Error|console)\\b|\\b\\d+(?:\\.\\d+)?\\b)/g;
+    const highlightCode = (raw, lang) => {
+      const code = String(raw || '');
+      if (!code) return '';
+      if (lang === 'text' || lang === 'prompt') return esc(code);
+      let out = '', last = 0, m;
+      CODE_TOK_RE.lastIndex = 0;
+      while ((m = CODE_TOK_RE.exec(code)) !== null) {
+        if (m.index > last) out += esc(code.slice(last, m.index));
+        const tok = m[0];
+        let cls = '';
+        if (tok.startsWith('//') || tok.startsWith('/*') || (tok.startsWith('#') && lang === 'python')) cls = 'tok-comment';
+        else if (tok.startsWith("'") || tok.startsWith('"') || tok.startsWith('\`')) cls = 'tok-string';
+        else if (/^\\d/.test(tok)) cls = 'tok-number';
+        else if (/^(CalendarApp|SpreadsheetApp|DocumentApp|DriveApp|GmailApp|MailApp|FormApp|SlidesApp|Utilities|Logger|PropertiesService|ScriptApp|UrlFetchApp|HtmlService|ContentService|Date|Math|JSON|Object|Array|String|Number|Boolean|Promise|Error|console)$/.test(tok)) cls = 'tok-builtin';
+        else if (!tok.startsWith('#')) cls = 'tok-keyword';
+        out += cls ? '<span class="' + cls + '">' + esc(tok) + '</span>' : esc(tok);
+        last = m.index + tok.length;
+      }
+      if (last < code.length) out += esc(code.slice(last));
+      return out;
+    };
+    const renderCodeBox = (cfg) => {
+      const raw = String(cfg.code || '');
+      const idx = state.codeSnippets.length;
+      state.codeSnippets.push(raw);
+      const isDark = cfg.theme !== 'light';
+      const lang = cfg.language || 'apps-script';
+      const langLbl = CODE_LANG_LABELS[lang] || lang;
+      const lines = raw.split('\\n');
+      const numsHtml = cfg.showLineNumbers !== false ? '<div class="el-code-nums" aria-hidden="true">' + lines.map((_, i) => '<div>' + (i + 1) + '</div>').join('') + '</div>' : '';
+      const copyHtml = cfg.showCopyButton !== false ? '<button type="button" class="el-code-copy" data-copy-code="' + idx + '">Copia</button>' : '';
+      const mh = Number(cfg.maxHeight);
+      const scrollStyle = mh > 0 ? ' style="max-height:' + mh + 'px;"' : '';
+      const capHtml = cfg.caption ? '<figcaption class="media-caption">' + esc(cfg.caption) + '</figcaption>' : '';
+      return '<figure class="el-code-wrap align-' + esc(cfg.align || 'left') + '" style="--block-width:' + esc(cfg.width || '100%') + ';"><div class="el-code-box ' + (isDark ? 'el-code-dark' : 'el-code-light') + '"><div class="el-code-head"><span class="el-code-title">' + esc(cfg.title || langLbl) + '</span><div class="el-code-meta">' + (cfg.title ? '<span class="el-code-lang">' + esc(langLbl) + '</span>' : '') + copyHtml + '</div></div><div class="el-code-scroll"' + scrollStyle + '><div class="el-code-grid">' + numsHtml + '<pre class="el-code-pre"><code>' + highlightCode(raw, lang) + '</code></pre></div></div></div>' + capHtml + '</figure>';
+    };
+    const renderCaseStudyDetail = (item, metaW, stickyMeta) => {
+      const mw = Math.max(160, Math.min(360, Number(metaW) || 240));
+      const metaRows = (item.metadata || []).map(m => '<div class="el-cs-meta-row"><dt>' + esc(m.label) + '</dt><dd>' + esc(m.value) + '</dd></div>').join('');
+      const metaHtml = '<aside class="el-cs-meta-col' + (stickyMeta ? ' is-sticky' : '') + '"><dl class="el-cs-meta">' + metaRows + '</dl></aside>';
+      const imgUrl = safeHref(item.imageUrl);
+      const imgHtml = imgUrl ? '<figure class="media-item"><div class="media-frame"><img src="' + esc(imgUrl) + '" alt="' + esc(item.imageCaption || item.title || '') + '" loading="lazy" data-lb="' + esc(imgUrl) + '"></div>' + (item.imageCaption ? '<figcaption class="media-caption">' + esc(item.imageCaption) + '</figcaption>' : '') + '</figure>' : '';
+      const bodyHtml = item.richHtml ? '<div class="rich-text-content">' + item.richHtml + '</div>' : (item.body ? '<p class="el-text-body">' + esc(item.body) + '</p>' : '');
+      const codeHtml = item.code && String(item.code).trim() ? renderCodeBox({ title: item.codeTitle || '', language: item.codeLanguage || 'apps-script', code: item.code, theme: 'dark', showLineNumbers: true, showCopyButton: true, maxHeight: 380, width: '100%', align: 'left' }) : '';
+      const btnsHtml = (item.buttons && item.buttons.length) ? '<div class="el-buttons-row align-left" style="margin-top:.35rem;">' + item.buttons.map(renderActionBtn).join('') + '</div>' : '';
+      return '<div class="el-cs-detail" style="--cs-meta-w:' + mw + 'px;">' + metaHtml + '<div class="el-cs-content-col">' + imgHtml + bodyHtml + codeHtml + btnsHtml + '</div></div>';
+    };
     const renderBlocksStream = (blocks) => (blocks || []).map((bl, bIdx) => {
       let inner = '';
       if (bl.type === 'heading') {
@@ -536,15 +665,37 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
         const l = bl.layout || {};
         const lStyle = (l.direction === 'column' ? 'display:flex;flex-direction:column;' : '') + (l.alignItems ? 'align-items:' + esc(l.alignItems) + ';' : '') + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '');
         inner = '<div class="media-row-2" style="--row-ratio:' + esc(bl.ratio || '1fr 1fr') + ';' + pairGap + lStyle + '">' + (bl.items || []).map(i => '<figure class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<figcaption class="media-caption">' + esc(i.caption) + '</figcaption>' : '') + '</figure>').join('') + '</div>';
+      } else if (bl.type === 'container') {
+        const l = bl.layout || {};
+        const isCol = l.direction === 'column';
+        const cGap = Number(bl.gap ?? 16);
+        const cStyle = '--block-width:' + esc(bl.width || '100%') + ';gap:' + cGap + 'px;' + (isCol ? 'display:flex;flex-direction:column;' : 'grid-template-columns:' + esc(bl.cols || '1fr') + ';') + 'align-items:' + esc(l.alignItems || (bl.equalHeight !== false ? 'stretch' : 'start')) + ';' + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '');
+        const boxesHtml = (bl.columns || []).map(col => {
+          const bg = col.bgColor || (col.useSurfaceBg ? 'var(--surface-color)' : 'transparent');
+          const bdr = col.bordered !== false ? '1px solid ' + esc(col.borderColor || 'var(--border-color)') : 'none';
+          const pad = Number(col.padding ?? 20);
+          const ig = Number(col.gap ?? 12);
+          const rad = Number(col.borderRadius ?? 6);
+          const va = col.verticalAlign || 'flex-start';
+          return '<div class="el-container-box" style="background:' + esc(bg) + ';border:' + bdr + ';border-radius:' + rad + 'px;padding:' + pad + 'px;gap:' + ig + 'px;justify-content:' + esc(va) + ';">' + renderBlocksStream(col.blocks || []) + '</div>';
+        }).join('');
+        inner = '<div class="el-container align-' + esc(bl.align || 'left') + '" style="' + cStyle + '">' + boxesHtml + '</div>';
       } else if (bl.type === 'grid') {
         const gridGap = bl.gap !== undefined && bl.gap !== '' ? '--grid-gap:' + esc(bl.gap) + ';' : '';
         const l = bl.layout || {};
         const lStyle = (l.direction === 'column' ? 'display:flex;flex-direction:column;' : '') + (l.alignItems ? 'align-items:' + esc(l.alignItems) + ';' : '') + (l.justifyContent ? 'justify-content:' + esc(l.justifyContent) + ';' : '');
-        inner = '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';' + gridGap + lStyle + '">' + (bl.items || []).map(i => i.kind === 'text' ? '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p></div>' : '<div class="el-col"><div class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div></div>').join('') + '</div>';
+        inner = '<div class="el-grid" style="--grid-cols:' + esc(bl.cols || '1fr 1fr 1fr') + ';' + gridGap + lStyle + '">' + (bl.items || []).map(i => {
+          if (i.kind === 'text') {
+            const colBtns = (i.buttons && i.buttons.length) ? '<div class="el-buttons-row align-' + esc(i.align || 'left') + '" style="margin-top:.75rem;">' + i.buttons.map(renderActionBtn).join('') + '</div>' : '';
+            return '<div class="el-col">' + (i.heading ? '<h3 class="el-text-heading">' + esc(i.heading) + '</h3>' : '') + '<p class="el-text-body">' + esc(i.text) + '</p>' + colBtns + '</div>';
+          }
+          return '<div class="el-col"><div class="media-item align-' + esc(i.align || 'left') + '" style="--block-width:' + esc(i.width || '100%') + ';"><div class="media-frame" style="' + frameStyle(i.aspect || 'auto', i.maxHeight, i.imgFit) + '">' + visual(i.imageUrl, i.svg, i.caption, true) + '</div>' + (i.caption ? '<div class="media-caption">' + esc(i.caption) + '</div>' : '') + '</div></div>';
+        }).join('') + '</div>';
       } else if (bl.type === 'text') {
         const hCol = bl.style && bl.style.headingColor ? ' style="color:' + esc(bl.style.headingColor) + ';"' : '';
         const bodyHtml = bl.richHtml ? '<div class="rich-text-content">' + bl.richHtml + '</div>' : '<p class="el-text-body">' + esc(bl.text) + '</p>';
-        inner = '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading ' + (bl.accentHeading ? 'is-accent' : '') + '"' + hCol + '>' + esc(bl.heading) + '</h3>' : '') + bodyHtml + '</div>';
+        const txtBtns = (bl.buttons && bl.buttons.length) ? '<div class="el-buttons-row align-' + esc(bl.align || 'left') + '" style="margin-top:.85rem;">' + bl.buttons.map(renderActionBtn).join('') + '</div>' : '';
+        inner = '<div class="el-text-block align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '68ch') + ';">' + (bl.heading ? '<h3 class="el-text-heading ' + (bl.accentHeading ? 'is-accent' : '') + '"' + hCol + '>' + esc(bl.heading) + '</h3>' : '') + bodyHtml + txtBtns + '</div>';
       } else if (bl.type === 'gallery') {
         const items = bl.items || [];
         const gap = Number(bl.gap ?? 16);
@@ -587,6 +738,43 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
         inner = '<figure class="media-item align-' + esc(bl.align || 'left') + '" style="--block-width:' + esc(bl.width || '100%') + ';">' + videoHtml(bl) + (bl.caption ? '<figcaption class="media-caption">' + esc(bl.caption) + '</figcaption>' : '') + '</figure>';
       } else if (bl.type === 'spacer') {
         inner = renderSpacerBlock(bl);
+      } else if (bl.type === 'caseStudy') {
+        const csIdx = state.csBlocks.length;
+        state.csBlocks.push(bl);
+        const items = bl.items || [];
+        const isModal = bl.openMode === 'modal';
+        const layout = bl.listLayout || 'list';
+        const metaW = Math.max(160, Math.min(360, Number(bl.metaWidth) || 240));
+        const allowM = bl.allowMultiple ? '1' : '0';
+        const defaultCta = isModal ? 'Apri caso studio' : 'Approfondisci';
+        if (layout === 'grid-2' || layout === 'grid-3') {
+          const colsCls = layout === 'grid-3' ? 'cols-3' : 'cols-2';
+          const cards = items.map((it, iIdx) => {
+            const isOpen = !isModal && Boolean(bl.firstOpen) && iIdx === 0;
+            const thumbUrl = safeHref(it.imageUrl);
+            const thumb = thumbUrl ? '<div class="el-cs-card-thumb"><img src="' + esc(thumbUrl) + '" alt="' + esc(it.title || '') + '" loading="lazy"></div>' : '';
+            const triggerAttr = isModal ? 'data-cs-modal="' + csIdx + ':' + iIdx + '"' : 'data-cs-grid-toggle="' + iIdx + '"';
+            const cta = esc(it.ctaLabel || defaultCta);
+            return '<button type="button" class="el-cs-card' + (isOpen ? ' active' : '') + '" ' + triggerAttr + '><div>' + thumb + (it.eyebrow ? '<div class="el-cs-eyebrow">' + esc(it.eyebrow) + '</div>' : '') + '<div class="el-cs-title">' + esc(it.title) + '</div>' + (it.summary ? '<p class="el-cs-summary">' + esc(it.summary) + '</p>' : '') + '</div><div class="el-cs-cta"><span>' + cta + '</span><span>' + (isModal ? '↗' : '▾') + '</span></div></button>';
+          }).join('');
+          const panels = isModal ? '' : items.map((it, iIdx) => {
+            const isOpen = Boolean(bl.firstOpen) && iIdx === 0;
+            return '<div class="el-cs-grid-panel' + (isOpen ? ' open' : '') + '" data-cs-grid-panel="' + iIdx + '"><div class="el-cs-grid-panel-head"><div>' + (it.eyebrow ? '<div class="el-cs-eyebrow">' + esc(it.eyebrow) + '</div>' : '') + '<h3 class="el-cs-title">' + esc(it.title) + '</h3></div><button type="button" class="el-cs-modal-btn" data-cs-grid-close="' + iIdx + '" aria-label="Chiudi">✕</button></div>' + renderCaseStudyDetail(it, metaW, false) + '</div>';
+          }).join('');
+          inner = '<div class="el-cs align-' + esc(bl.align || 'left') + '" data-cs-multi="' + allowM + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="el-cs-grid ' + colsCls + '">' + cards + '</div>' + panels + '</div>';
+        } else {
+          const rows = items.map((it, iIdx) => {
+            const isOpen = !isModal && Boolean(bl.firstOpen) && iIdx === 0;
+            const cta = esc(it.ctaLabel || defaultCta);
+            const triggerAttr = isModal ? 'data-cs-modal="' + csIdx + ':' + iIdx + '"' : '';
+            const triggerCls = isModal ? 'el-cs-row-trigger' : 'el-cs-row-trigger el-cs-acc-btn';
+            const panelHtml = isModal ? '' : '<div class="el-cs-row-panel">' + renderCaseStudyDetail(it, metaW, false) + '</div>';
+            return '<div class="el-cs-row' + (isOpen ? ' open' : '') + '"><button type="button" class="' + triggerCls + '" ' + triggerAttr + '><div style="min-width:0;flex:1;">' + (it.eyebrow ? '<div class="el-cs-eyebrow">' + esc(it.eyebrow) + '</div>' : '') + '<div class="el-cs-title">' + esc(it.title) + '</div>' + (it.summary ? '<p class="el-cs-summary">' + esc(it.summary) + '</p>' : '') + '</div><span class="el-cs-cta"><span>' + cta + '</span><span class="' + (isModal ? '' : 'el-cs-chev') + '">' + (isModal ? '↗' : '▾') + '</span></span></button>' + panelHtml + '</div>';
+          }).join('');
+          inner = '<div class="el-cs align-' + esc(bl.align || 'left') + '" data-cs-multi="' + allowM + '" style="--block-width:' + esc(bl.width || '100%') + ';"><div class="el-cs-list">' + rows + '</div></div>';
+        }
+      } else if (bl.type === 'code') {
+        inner = renderCodeBox(bl);
       } else if (bl.type === 'callout') {
         const href = safeHref(bl.linkUrl) || '#';
         const isHash = String(bl.linkUrl || '').trim().startsWith('#');
@@ -666,9 +854,53 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
         car.querySelectorAll('.el-carousel-dot').forEach(d => d.classList.toggle('active', Number(d.dataset.carDot) === idx));
         return;
       }
+      const csModalBtn = e.target.closest('[data-cs-modal]');
+      if (csModalBtn) {
+        const parts = String(csModalBtn.dataset.csModal || '').split(':');
+        openCsModal(Number(parts[0]), Number(parts[1]));
+        return;
+      }
+      const csRowBtn = e.target.closest('.el-cs-acc-btn');
+      if (csRowBtn) {
+        const row = csRowBtn.closest('.el-cs-row'), root = csRowBtn.closest('.el-cs');
+        const wasOpen = row.classList.contains('open');
+        if (root && root.dataset.csMulti !== '1') root.querySelectorAll('.el-cs-row').forEach(x => x.classList.remove('open'));
+        if (!wasOpen) row.classList.add('open'); else row.classList.remove('open');
+        return;
+      }
+      const csGridBtn = e.target.closest('[data-cs-grid-toggle]');
+      if (csGridBtn) {
+        const root = csGridBtn.closest('.el-cs'), idx = csGridBtn.dataset.csGridToggle;
+        const panel = root.querySelector('[data-cs-grid-panel="' + idx + '"]');
+        const wasOpen = panel && panel.classList.contains('open');
+        if (root.dataset.csMulti !== '1') {
+          root.querySelectorAll('.el-cs-card').forEach(c => c.classList.remove('active'));
+          root.querySelectorAll('.el-cs-grid-panel').forEach(p => p.classList.remove('open'));
+        }
+        if (panel && !wasOpen) { csGridBtn.classList.add('active'); panel.classList.add('open'); }
+        else if (panel) { csGridBtn.classList.remove('active'); panel.classList.remove('open'); }
+        return;
+      }
+      const csGridClose = e.target.closest('[data-cs-grid-close]');
+      if (csGridClose) {
+        const root = csGridClose.closest('.el-cs'), idx = csGridClose.dataset.csGridClose;
+        const card = root.querySelector('[data-cs-grid-toggle="' + idx + '"]');
+        const panel = root.querySelector('[data-cs-grid-panel="' + idx + '"]');
+        if (card) card.classList.remove('active');
+        if (panel) panel.classList.remove('open');
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-code]');
+      if (copyBtn) { handleCopyCode(copyBtn); return; }
       const img = e.target.closest('img[data-lb]');
       if (img) openLb(img.dataset.lb);
     });
+    function handleCopyCode(btn) {
+      const txt = state.codeSnippets[Number(btn.dataset.copyCode)] || '';
+      const done = () => { const prev = btn.textContent; btn.textContent = 'Copiato ✓'; setTimeout(() => { btn.textContent = prev || 'Copia'; }, 1600); };
+      if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(done).catch(() => {}); }
+      else { const ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch {} ta.remove(); }
+    }
     stageEl.addEventListener('submit', async e => {
       const form = e.target.closest('.el-form'); if (!form) return;
       e.preventDefault();
@@ -707,9 +939,51 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       (blocks || []).forEach(b => {
         if (b.type === 'single' && b.imageUrl) list.push({ src: safeHref(b.imageUrl), cap: b.caption || fallbackCap });
         else if (b.type === 'pair' || b.type === 'grid' || b.type === 'gallery') (b.items || []).forEach(i => { if ((i.kind || 'image') === 'image' && i.imageUrl) list.push({ src: safeHref(i.imageUrl), cap: i.caption || fallbackCap }); });
+        else if (b.type === 'caseStudy') (b.items || []).forEach(i => { if (i.imageUrl) list.push({ src: safeHref(i.imageUrl), cap: i.imageCaption || i.title || fallbackCap }); });
+        else if (b.type === 'container') (b.columns || []).forEach(c => list.push(...collectBlocksImages(c.blocks || [], fallbackCap)));
       });
       return list;
     };
+    const csModalEl = document.getElementById('cs-modal');
+    function renderCsModal() {
+      const bl = state.csBlocks[state.csModalBlockIdx];
+      if (!bl || !bl.items || !bl.items[state.csModalItemIdx]) { closeCsModal(); return; }
+      const item = bl.items[state.csModalItemIdx];
+      const total = bl.items.length;
+      const eb = document.getElementById('cs-modal-eyebrow');
+      eb.textContent = item.eyebrow || '';
+      eb.style.display = item.eyebrow ? 'block' : 'none';
+      document.getElementById('cs-modal-title').textContent = item.title || '';
+      document.getElementById('cs-modal-body').innerHTML = renderCaseStudyDetail(item, bl.metaWidth, true);
+      document.getElementById('cs-prev').style.display = total > 1 ? 'inline-flex' : 'none';
+      document.getElementById('cs-next').style.display = total > 1 ? 'inline-flex' : 'none';
+      document.getElementById('cs-counter').textContent = total > 1 ? (state.csModalItemIdx + 1) + ' / ' + total : '';
+      document.getElementById('cs-modal-body').scrollTop = 0;
+    }
+    function openCsModal(blockIdx, itemIdx) {
+      if (!state.csBlocks[blockIdx]) return;
+      state.csModalBlockIdx = blockIdx;
+      state.csModalItemIdx = itemIdx;
+      renderCsModal();
+      csModalEl.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+    function closeCsModal() {
+      csModalEl.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+    document.getElementById('cs-close').onclick = closeCsModal;
+    document.getElementById('cs-prev').onclick = e => { e.stopPropagation(); const bl = state.csBlocks[state.csModalBlockIdx]; if (!bl || !bl.items.length) return; state.csModalItemIdx = (state.csModalItemIdx - 1 + bl.items.length) % bl.items.length; renderCsModal(); };
+    document.getElementById('cs-next').onclick = e => { e.stopPropagation(); const bl = state.csBlocks[state.csModalBlockIdx]; if (!bl || !bl.items.length) return; state.csModalItemIdx = (state.csModalItemIdx + 1) % bl.items.length; renderCsModal(); };
+    csModalEl.addEventListener('click', e => {
+      if (e.target === csModalEl) { closeCsModal(); return; }
+      const copyBtn = e.target.closest('[data-copy-code]');
+      if (copyBtn) { handleCopyCode(copyBtn); return; }
+      const navBtn = e.target.closest('[data-nav-hash]');
+      if (navBtn) { e.preventDefault(); closeCsModal(); navigateByHash(navBtn.dataset.navHash); return; }
+      const img = e.target.closest('img[data-lb]');
+      if (img) openLb(img.dataset.lb);
+    });
     window.openLb = src => {
       if (state.view === 'home') {
         const list = [];
@@ -735,7 +1009,19 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
     document.getElementById('lb-prev').onclick = e => { e.stopPropagation(); state.lbIdx = (state.lbIdx - 1 + state.lb.length) % state.lb.length; renderLb(); };
     document.getElementById('lb-next').onclick = e => { e.stopPropagation(); state.lbIdx = (state.lbIdx + 1) % state.lb.length; renderLb(); };
     document.getElementById('lb-overlay').onclick = e => { if (e.target.id === 'lb-overlay' || e.target.classList.contains('lb-stage')) document.getElementById('lb-overlay').classList.remove('open'); };
-    document.addEventListener('keydown', e => { if (!document.getElementById('lb-overlay').classList.contains('open')) return; if (e.key === 'Escape') document.getElementById('lb-overlay').classList.remove('open'); if (e.key === 'ArrowLeft') document.getElementById('lb-prev').click(); if (e.key === 'ArrowRight') document.getElementById('lb-next').click(); });
+    document.addEventListener('keydown', e => {
+      if (document.getElementById('lb-overlay').classList.contains('open')) {
+        if (e.key === 'Escape') document.getElementById('lb-overlay').classList.remove('open');
+        if (e.key === 'ArrowLeft') document.getElementById('lb-prev').click();
+        if (e.key === 'ArrowRight') document.getElementById('lb-next').click();
+        return;
+      }
+      if (csModalEl.classList.contains('open')) {
+        if (e.key === 'Escape') closeCsModal();
+        if (e.key === 'ArrowLeft') document.getElementById('cs-prev').click();
+        if (e.key === 'ArrowRight') document.getElementById('cs-next').click();
+      }
+    });
     const renderHomeCtaBtn = (label, rawUrl, cls, fallbackAction) => {
       const txt = String(label || '').trim();
       if (!txt) return '';
@@ -750,6 +1036,9 @@ export function buildExportableHtmlString(dataObj: PortfolioData): string {
       return '';
     };
     function renderStage() {
+      state.csBlocks = [];
+      state.codeSnippets = [];
+      closeCsModal();
       renderNav();
       if (state.view === 'home') {
         const h = DATA.home || {}, hl = (DATA.theme && DATA.theme.homeLayout) || 'wireframe';
@@ -923,6 +1212,25 @@ export async function buildProductionBundle(data: PortfolioData): Promise<{
             it.imageUrl = await extractImage(it.imageUrl, `${slug}-${String(n++).padStart(2, '0')}`);
           }
         }
+      } else if (b.type === 'caseStudy') {
+        for (const it of b.items || []) {
+          if (it.imageUrl) {
+            it.imageUrl = await extractImage(
+              it.imageUrl,
+              `${slug}-cs-${String(n++).padStart(2, '0')}`
+            );
+          }
+        }
+      } else if (b.type === 'container') {
+        for (const col of b.columns || []) {
+          if (col.style?.background?.imageUrl) {
+            col.style.background.imageUrl = await extractImage(
+              col.style.background.imageUrl,
+              `${slug}-boxbg-${String(n++).padStart(2, '0')}`
+            );
+          }
+          await processBlocks(`${slug}-box${n++}`, col.blocks || []);
+        }
       }
     }
   };
@@ -1013,6 +1321,17 @@ export async function buildStandaloneSingleHtml(data: PortfolioData): Promise<st
       } else if (b.type === 'gallery') {
         for (const it of b.items || []) {
           if (it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
+        }
+      } else if (b.type === 'caseStudy') {
+        for (const it of b.items || []) {
+          if (it.imageUrl) it.imageUrl = await inlineIfLocal(it.imageUrl);
+        }
+      } else if (b.type === 'container') {
+        for (const col of b.columns || []) {
+          if (col.style?.background?.imageUrl) {
+            col.style.background.imageUrl = await inlineIfLocal(col.style.background.imageUrl);
+          }
+          await processBlocks(col.blocks || []);
         }
       }
     }

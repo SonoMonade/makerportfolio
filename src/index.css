@@ -184,6 +184,139 @@ body {
   grid-template-columns: repeat(2, 1fr) !important;
 }
 
+/* Container-aware layout for Case Study blocks (adapts cleanly inside narrow multi-column boxes) */
+.cs-container {
+  container-type: inline-size;
+  overflow-wrap: break-word;
+}
+
+.cs-row-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.cs-row-thumb {
+  display: none;
+}
+
+.cs-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.cs-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+@container (min-width: 520px) {
+  .cs-row-head {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+  .cs-row-thumb {
+    display: block;
+  }
+}
+
+@container (min-width: 580px) {
+  .cs-detail-grid {
+    grid-template-columns: var(--cs-meta-w, 240px) minmax(0, 1fr);
+    gap: 2rem;
+  }
+  .cs-meta-aside.is-sticky {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+@container (min-width: 480px) {
+  .cs-card-grid.cs-cols-2,
+  .cs-card-grid.cs-cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 720px) {
+  .cs-card-grid.cs-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Code Snippet Box syntax highlighting (dark & light editorial palettes) */
+.code-box-dark {
+  background-color: #141518;
+  color: #e6e7ea;
+  border-color: #272930;
+}
+.code-box-dark .code-box-head {
+  background-color: #1b1d22;
+  border-color: #272930;
+  color: #a1a6b3;
+}
+.code-box-dark .code-line-nums {
+  color: #5c6375;
+  border-color: #23262e;
+}
+.code-box-dark .tok-comment {
+  color: #7d8699;
+  font-style: italic;
+}
+.code-box-dark .tok-string {
+  color: #98d4a2;
+}
+.code-box-dark .tok-keyword {
+  color: #93c5fd;
+  font-weight: 500;
+}
+.code-box-dark .tok-builtin {
+  color: #f6c97a;
+}
+.code-box-dark .tok-number {
+  color: #f0a986;
+}
+
+.code-box-light {
+  background-color: var(--surface-color);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+.code-box-light .code-box-head {
+  background-color: var(--bg-color);
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+.code-box-light .code-line-nums {
+  color: var(--text-secondary);
+  opacity: 0.55;
+  border-color: var(--border-color);
+}
+.code-box-light .tok-comment {
+  color: #6b7280;
+  font-style: italic;
+}
+.code-box-light .tok-string {
+  color: #15803d;
+}
+.code-box-light .tok-keyword {
+  color: #1d4ed8;
+  font-weight: 500;
+}
+.code-box-light .tok-builtin {
+  color: #b45309;
+}
+.code-box-light .tok-number {
+  color: #c2410c;
+}
+
 /* Hairline custom scrollbar for inspector drawer */
 .cms-scroll::-webkit-scrollbar {
   width: 6px;

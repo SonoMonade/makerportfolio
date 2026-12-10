@@ -368,6 +368,8 @@ export interface GridColumnItem {
   svg?: string;
   heading?: string;
   text?: string;
+  /** Optional link buttons inside a text column */
+  buttons?: ActionButtonItem[];
 }
 
 export interface GridBlock extends BlockSpacingFields {
@@ -386,6 +388,8 @@ export interface TextBlock extends BlockSpacingFields {
   /** Optional rich formatted HTML (sanitized strictly to b/i/u/ul/ol/li/a/p/br/blockquote) */
   richHtml?: string;
   accentHeading?: boolean;
+  /** Optional link buttons directly inside the paragraph */
+  buttons?: ActionButtonItem[];
 }
 
 export interface VideoBlock extends BlockSpacingFields {
@@ -504,6 +508,112 @@ export interface CalloutBlock extends BlockSpacingFields {
   linkUrl: string;
 }
 
+export interface ContainerColumn {
+  id: string;
+  /** Optional card/box surface styling (bg, border, radius, shadow) */
+  bgColor?: string;
+  useSurfaceBg?: boolean;
+  bordered?: boolean;
+  borderColor?: string;
+  borderRadius?: number;
+  padding?: number;
+  gap?: number;
+  verticalAlign?: 'flex-start' | 'center' | 'flex-end' | 'space-between';
+  style?: BlockStyleSettings;
+  blocks: ContentBlock[];
+}
+
+export interface ContainerBlock extends BlockSpacingFields {
+  type: 'container';
+  /** Column template: '1fr', '1fr 1fr', '2fr 1fr', '1fr 2fr', '1fr 1fr 1fr', '1fr 1fr 1fr 1fr' */
+  cols: string;
+  /** Gap between boxes in px */
+  gap: number;
+  width?: string;
+  align?: AlignOption;
+  equalHeight?: boolean;
+  columns: ContainerColumn[];
+}
+
+export type CodeLanguageOption =
+  | 'apps-script'
+  | 'javascript'
+  | 'typescript'
+  | 'python'
+  | 'html'
+  | 'css'
+  | 'json'
+  | 'sql'
+  | 'prompt'
+  | 'text';
+
+export const CODE_LANGUAGE_OPTIONS: Array<{ id: CodeLanguageOption; label: string }> = [
+  { id: 'apps-script', label: 'Google Apps Script' },
+  { id: 'javascript', label: 'JavaScript' },
+  { id: 'typescript', label: 'TypeScript' },
+  { id: 'python', label: 'Python' },
+  { id: 'html', label: 'HTML' },
+  { id: 'css', label: 'CSS' },
+  { id: 'json', label: 'JSON' },
+  { id: 'sql', label: 'SQL' },
+  { id: 'prompt', label: 'Prompt AI' },
+  { id: 'text', label: 'Testo semplice' },
+];
+
+export interface CodeBlock extends BlockSpacingFields {
+  type: 'code';
+  title?: string;
+  language?: CodeLanguageOption;
+  code: string;
+  theme?: 'dark' | 'light';
+  showLineNumbers?: boolean;
+  showCopyButton?: boolean;
+  maxHeight?: number;
+  caption?: string;
+  width?: string;
+  align?: AlignOption;
+}
+
+export interface CaseStudyMetaRow {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export interface CaseStudyItem {
+  id: string;
+  eyebrow?: string;
+  title: string;
+  summary: string;
+  ctaLabel?: string;
+  imageUrl?: string;
+  imageCaption?: string;
+  metadata: CaseStudyMetaRow[];
+  body: string;
+  richHtml?: string;
+  code?: string;
+  codeTitle?: string;
+  codeLanguage?: CodeLanguageOption;
+  buttons?: ActionButtonItem[];
+}
+
+export interface CaseStudyBlock extends BlockSpacingFields {
+  type: 'caseStudy';
+  /** 'accordion' expands inline on the page; 'modal' opens a clean Case Study modal */
+  openMode: 'accordion' | 'modal';
+  /** How items appear when closed: 'list' (minimal rows) or 'grid-2' / 'grid-3' cards */
+  listLayout?: 'list' | 'grid-2' | 'grid-3';
+  /** Allow multiple accordion cards open at once */
+  allowMultiple?: boolean;
+  /** First item open by default in accordion mode */
+  firstOpen?: boolean;
+  /** Optional width of the left metadata column in px (default 240) */
+  metaWidth?: number;
+  width?: string;
+  align?: AlignOption;
+  items: CaseStudyItem[];
+}
+
 export type ContentBlock =
   | HeadingBlock
   | SingleBlock
@@ -518,9 +628,17 @@ export type ContentBlock =
   | TabsBlock
   | MapBlock
   | FormBlock
-  | CalloutBlock;
+  | CalloutBlock
+  | ContainerBlock
+  | CaseStudyBlock
+  | CodeBlock;
 
 export type NewBlockPreset =
+  | 'container1'
+  | 'container2'
+  | 'container3'
+  | 'caseStudy'
+  | 'code'
   | 'heading'
   | 'text'
   | 'single'

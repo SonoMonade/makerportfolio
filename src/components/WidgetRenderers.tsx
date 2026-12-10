@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   AccordionBlock,
+  ActionButtonItem,
   AlignOption,
   BlockOwnerKind,
   ContentBlock,
@@ -32,6 +33,7 @@ import {
   plainTextToHtml,
   sanitizeRichHtml,
 } from '../utils/richText';
+import { InlineButtonsRow } from './ActionButton';
 import { EditableText } from './EditableText';
 
 const BOX_ALIGN_CLS: Record<AlignOption, string> = {
@@ -246,7 +248,16 @@ export const RichTextWidgetRenderer: React.FC<{
   canEdit: boolean;
   onUpdateHeading: (val: string) => void;
   onUpdateRichText: (cleanHtml: string, plainText: string) => void;
-}> = ({ block, canEdit, onUpdateHeading, onUpdateRichText }) => {
+  onUpdateButtons?: (buttons: ActionButtonItem[]) => void;
+  onNavigateHash?: (hash: string) => void;
+}> = ({
+  block,
+  canEdit,
+  onUpdateHeading,
+  onUpdateRichText,
+  onUpdateButtons,
+  onNavigateHash,
+}) => {
   const alignCls = EXT_TEXT_ALIGN_CLS[block.align || 'left'];
   const editableRef = useRef<HTMLDivElement | null>(null);
   const safeHtml = sanitizeRichHtml(block.richHtml || plainTextToHtml(block.text));
@@ -296,6 +307,17 @@ export const RichTextWidgetRenderer: React.FC<{
         <div
           className="rich-text-content leading-relaxed"
           dangerouslySetInnerHTML={{ __html: safeHtml }}
+        />
+      )}
+
+      {onUpdateButtons && (
+        <InlineButtonsRow
+          buttons={block.buttons}
+          align={block.align || 'left'}
+          canEdit={canEdit}
+          onChangeButtons={onUpdateButtons}
+          onNavigateHash={onNavigateHash || (() => undefined)}
+          addLabel="+ Bottone link"
         />
       )}
     </div>

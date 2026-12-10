@@ -56,12 +56,13 @@ import {
 } from '../types/portfolio';
 import {
   compressImageFile,
+  convertBlockToContainer,
   getPortfolioStats,
   resolveThemeColors,
   shiftAlignHorizontal,
 } from '../utils/helpers';
 import { canUseFileSystemAccess } from '../utils/storage';
-import { BlockInspectorTabs } from './BlockInspectorTabs';
+import { BlockInspectorTabs, ButtonsListEditor } from './BlockInspectorTabs';
 
 interface CmsInspectorProps {
   isOpen: boolean;
@@ -455,6 +456,9 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
       {blocks.map((b, bIdx) => {
         const isHighlighted = selectedBlockIndex === bIdx;
         const hasAlign =
+          b.type === 'container' ||
+          b.type === 'caseStudy' ||
+          b.type === 'code' ||
           b.type === 'heading' ||
           b.type === 'single' ||
           b.type === 'text' ||
@@ -507,10 +511,16 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
         };
 
         const blockTypeLabel: Record<ContentBlock['type'], string> = {
+          container: 'Contenitore / Box',
+          caseStudy:
+            b.type === 'caseStudy' && b.openMode === 'modal'
+              ? 'Modale Caso Studio'
+              : 'Caso Studio (Accordion)',
+          code: 'Box Codice',
           heading: 'Titolo',
-          text: 'Editor Testo',
+          text: 'Paragrafo',
           single: 'Immagine',
-          pair: '2 Colonne',
+          pair: '2 Foto',
           grid: 'Griglia',
           gallery: b.type === 'gallery' && b.displayMode === 'carousel' ? 'Carosello' : 'Galleria',
           accordion: 'Fisarmonica / FAQ',
@@ -790,6 +800,13 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
                             props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, {
                               text: e.target.value,
                             })
+                          }
+                        />
+                        <ButtonsListEditor
+                          title="Bottoni in Colonna"
+                          buttons={col.buttons}
+                          onChange={(buttons) =>
+                            props.onUpdateGridItem(kind, ownerIdx, bIdx, cIdx, { buttons })
                           }
                         />
                       </>
@@ -1394,6 +1411,20 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
               onNotify={props.onNotify}
               contentSlot={customContentSlot}
             />
+
+            {(b.type === 'grid' || b.type === 'callout' || b.type === 'text' || b.type === 'single') && (
+              <button
+                type="button"
+                onClick={() => {
+                  const converted = convertBlockToContainer(b);
+                  props.onUpdateBlock(kind, ownerIdx, bIdx, converted);
+                  props.onNotify('Convertito in Contenitore: ora puoi aggiungere più elementi nello stesso box');
+                }}
+                className="w-full rounded border border-dashed border-blue-300 bg-blue-50/50 px-2.5 py-1.5 text-[11px] font-medium text-blue-700 transition-colors hover:bg-blue-50"
+              >
+                Converti in Contenitore (aggiungi più elementi nel box)
+              </button>
+            )}
           </div>
         );
       })}
@@ -1404,13 +1435,38 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
     <div className="flex flex-col gap-2.5 rounded-md border border-dashed border-blue-300 bg-blue-50/40 p-3">
       <div>
         <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wide text-blue-700">
+          Contenitori / Box (più elementi nello stesso box)
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              ['container1', '+ Contenitore / Box'],
+              ['container2', '+ Box 2 Colonne'],
+              ['container3', '+ Box 3 Colonne'],
+              ['caseStudy', '+ Caso Studio (Accordion / Modale)'],
+              ['code', '+ Box Codice'],
+            ] as Array<[NewBlockPreset, string]>
+          ).map(([preset, text]) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => props.onAddBlock(kind, ownerIdx, preset)}
+              className="inline-flex items-center justify-center gap-1 rounded border border-blue-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white"
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wide text-neutral-600">
           Widget Base
         </span>
         <div className="flex flex-wrap gap-1.5">
           {(
             [
               ['heading', '+ Titolo H1–H6'],
-              ['text', '+ Editor Testo'],
+              ['text', '+ Paragrafo + Bottoni'],
               ['single', '+ Immagine'],
               ['video', '+ Video'],
               ['buttons', '+ Pulsante'],
@@ -1437,12 +1493,12 @@ export const CmsInspector: React.FC<CmsInspectorProps> = (props) => {
       </div>
       <div>
         <span className="mb-1.5 block text-[10.5px] font-semibold uppercase tracking-wide text-neutral-500">
-          Contenitori &amp; Griglie
+          Griglie Rapide
         </span>
         <div className="flex flex-wrap gap-1.5">
           {(
             [
-              ['pair', '+ 2 Colonne'],
+              ['pair', '+ 2 Foto'],
               ['grid3', '+ 3 Colonne'],
               ['grid4', '+ 4 Colonne'],
               ['textImage', '+ Testo + Foto'],

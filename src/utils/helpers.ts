@@ -1,4 +1,10 @@
-import { ContentBlock, NewBlockPreset, PortfolioData } from '../types/portfolio';
+import {
+  ContainerBlock,
+  ContainerColumn,
+  ContentBlock,
+  NewBlockPreset,
+  PortfolioData,
+} from '../types/portfolio';
 
 export function escapeHtml(str: unknown): string {
   if (str === null || str === undefined) return '';
@@ -164,6 +170,15 @@ export function collectMediaLibrary(data: PortfolioData): MediaLibraryEntry[] {
         });
       } else if (b.type === 'gallery') {
         (b.items || []).forEach((it) => add(it.imageUrl, it.caption || owner));
+      } else if (b.type === 'caseStudy') {
+        (b.items || []).forEach((it) => add(it.imageUrl, it.title || owner));
+      } else if (b.type === 'container') {
+        (b.columns || []).forEach((col) => {
+          if (col.style?.background?.type === 'image' && col.style.background.imageUrl) {
+            add(col.style.background.imageUrl, `${owner} (Sfondo Box)`);
+          }
+          scanBlocks(owner, col.blocks || []);
+        });
       }
     });
   };
@@ -294,9 +309,324 @@ export function resolveThemeColors(
   };
 }
 
+export function createContainerColumn(
+  index = 1,
+  withSample = true
+): ContainerColumn {
+  const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return {
+    id: `col-${uid()}`,
+    useSurfaceBg: true,
+    bordered: true,
+    borderRadius: 6,
+    padding: 20,
+    gap: 12,
+    verticalAlign: 'flex-start',
+    blocks: withSample
+      ? [
+          {
+            type: 'heading',
+            tag: 'h3',
+            text: `Titolo Box ${index}`,
+            align: 'left',
+            width: '100%',
+            linkUrl: '',
+            useAccentColor: false,
+          },
+          {
+            type: 'text',
+            width: '100%',
+            align: 'left',
+            heading: '',
+            text: 'Scrivi qui il testo del box e aggiungi liberamente altri elementi: foto, bottoni, liste o divisori.',
+            richHtml:
+              '<p>Scrivi qui il testo del box e aggiungi liberamente altri elementi: foto, bottoni, liste o divisori.</p>',
+          },
+          {
+            type: 'buttons',
+            align: 'left',
+            items: [
+              {
+                id: `btn-${uid()}`,
+                label: 'Scopri di più',
+                url: 'https://',
+                variant: 'outline',
+                size: 'sm',
+                symbol: '↗',
+                newTab: true,
+              },
+            ],
+          },
+        ]
+      : [],
+  };
+}
+
+export function convertBlockToContainer(block: ContentBlock): ContainerBlock {
+  const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  if (block.type === 'container') return block;
+
+  if (block.type === 'grid') {
+    const columns: ContainerColumn[] = (block.items || []).map((col) => {
+      const children: ContentBlock[] = [];
+      if (col.kind === 'text') {
+        if (col.heading) {
+          children.push({
+            type: 'heading',
+            tag: 'h3',
+            text: col.heading,
+            align: col.align || 'left',
+            width: '100%',
+          });
+        }
+        if (col.text) {
+          children.push({
+            type: 'text',
+            width: '100%',
+            align: col.align || 'left',
+            heading: '',
+            text: col.text,
+            buttons: col.buttons ? JSON.parse(JSON.stringify(col.buttons)) : undefined,
+          });
+        } else if (col.buttons && col.buttons.length > 0) {
+          children.push({
+            type: 'buttons',
+            align: col.align || 'left',
+            items: JSON.parse(JSON.stringify(col.buttons)),
+          });
+        }
+      } else {
+        children.push({
+          type: 'single',
+          width: col.width || '100%',
+          align: col.align || 'left',
+          aspect: col.aspect || 'auto',
+          maxHeight: col.maxHeight,
+          imgFit: col.imgFit || 'cover',
+          caption: col.caption || '',
+          imageUrl: col.imageUrl || '',
+          svg: col.svg,
+        });
+      }
+      return {
+        id: `col-${uid()}`,
+        useSurfaceBg: false,
+        bordered: true,
+        borderRadius: 6,
+        padding: 18,
+        gap: 10,
+        verticalAlign: 'flex-start',
+        blocks: children,
+      };
+    });
+    const parsedGap = parseInt(String(block.gap || '16'), 10);
+    return {
+      type: 'container',
+      cols: block.cols || '1fr 1fr 1fr',
+      gap: Number.isFinite(parsedGap) ? parsedGap : 16,
+      width: '100%',
+      align: 'left',
+      equalHeight: true,
+      style: block.style,
+      advanced: block.advanced,
+      layout: block.layout,
+      columns: columns.length > 0 ? columns : [createContainerColumn(1)],
+    };
+  }
+
+  if (block.type === 'callout') {
+    const children: ContentBlock[] = [
+      {
+        type: 'heading',
+        tag: 'h3',
+        text: block.title || 'Titolo Box',
+        align: block.align || 'left',
+        width: '100%',
+      },
+      {
+        type: 'text',
+        width: '100%',
+        align: block.align || 'left',
+        heading: '',
+        text: block.subtitle || '',
+      },
+    ];
+    if (block.linkText || block.linkUrl) {
+      children.push({
+        type: 'buttons',
+        align: block.align || 'left',
+        items: [
+          {
+            id: `btn-${uid()}`,
+            label: block.linkText || 'Scopri di più',
+            url: block.linkUrl || 'https://',
+            variant: 'outline',
+            size: 'md',
+            symbol: '',
+            newTab: true,
+          },
+        ],
+      });
+    }
+    return {
+      type: 'container',
+      cols: '1fr',
+      gap: 16,
+      width: block.width || '100%',
+      align: block.align || 'left',
+      equalHeight: true,
+      style: block.style,
+      advanced: block.advanced,
+      columns: [
+        {
+          id: `col-${uid()}`,
+          useSurfaceBg: true,
+          bordered: true,
+          borderRadius: 6,
+          padding: 20,
+          gap: 12,
+          verticalAlign: 'flex-start',
+          blocks: children,
+        },
+      ],
+    };
+  }
+
+  // Wrap any single block inside a 1-box container so user can add more elements into the same box
+  return {
+    type: 'container',
+    cols: '1fr',
+    gap: 16,
+    width: '100%',
+    align: 'left',
+    equalHeight: true,
+    columns: [
+      {
+        id: `col-${uid()}`,
+        useSurfaceBg: true,
+        bordered: true,
+        borderRadius: 6,
+        padding: 20,
+        gap: 12,
+        verticalAlign: 'flex-start',
+        blocks: [JSON.parse(JSON.stringify(block))],
+      },
+    ],
+  };
+}
+
 export function createNewBlock(type: NewBlockPreset): ContentBlock {
   const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   switch (type) {
+    case 'container1':
+      return {
+        type: 'container',
+        cols: '1fr',
+        gap: 16,
+        width: '100%',
+        align: 'left',
+        equalHeight: true,
+        columns: [createContainerColumn(1, true)],
+      };
+    case 'container2':
+      return {
+        type: 'container',
+        cols: '1fr 1fr',
+        gap: 18,
+        width: '100%',
+        align: 'left',
+        equalHeight: true,
+        columns: [createContainerColumn(1, true), createContainerColumn(2, true)],
+      };
+    case 'container3':
+      return {
+        type: 'container',
+        cols: '1fr 1fr 1fr',
+        gap: 16,
+        width: '100%',
+        align: 'left',
+        equalHeight: true,
+        columns: [
+          createContainerColumn(1, true),
+          createContainerColumn(2, true),
+          createContainerColumn(3, true),
+        ],
+      };
+    case 'caseStudy':
+      return {
+        type: 'caseStudy',
+        openMode: 'accordion',
+        listLayout: 'list',
+        allowMultiple: false,
+        firstOpen: false,
+        metaWidth: 240,
+        width: '100%',
+        align: 'left',
+        items: [
+          {
+            id: `cs-${uid()}-1`,
+            eyebrow: '2025 · Identità & Accessibilità',
+            title: 'Sistema visivo e materiali accessibili per il Terzo Settore',
+            summary: 'Progetto di comunicazione chiara, kit grafico riutilizzabile e formazione interna.',
+            ctaLabel: 'Approfondisci',
+            imageUrl: '',
+            imageCaption: '',
+            metadata: [
+              { id: `m-${uid()}-1`, label: 'Cliente', value: 'Ente / Associazione Culturale' },
+              { id: `m-${uid()}-2`, label: 'Anno', value: '2025' },
+              { id: `m-${uid()}-3`, label: 'Ambito', value: 'Identità Visiva, Accessibilità' },
+              { id: `m-${uid()}-4`, label: 'Strumenti', value: 'Griglia editoriale, Modelli condivisi' },
+            ],
+            body: 'Contesto: l’organizzazione aveva bisogno di rendere comprensibili report annuali e materiali divulgativi per pubblici diversi.\n\nIntervento: abbiamo progettato una gerarchia tipografica ad alta leggibilità, modelli pronti all’uso e linee guida pratiche per il team.\n\nRisultato: riduzione dei tempi di impaginazione e maggiore autonomia comunicativa.',
+            richHtml:
+              '<p><strong>Contesto</strong><br>L’organizzazione aveva bisogno di rendere comprensibili report annuali e materiali divulgativi per pubblici diversi.</p><p><strong>Intervento</strong><br>Abbiamo progettato una gerarchia tipografica ad alta leggibilità, modelli pronti all’uso e linee guida pratiche per il team.</p><p><strong>Risultato</strong><br>Riduzione dei tempi di impaginazione e maggiore autonomia comunicativa.</p>',
+            buttons: [
+              {
+                id: `btn-${uid()}-1`,
+                label: 'Richiedi un progetto simile',
+                url: '#info',
+                variant: 'outline',
+                size: 'sm',
+                symbol: '↗',
+                newTab: false,
+              },
+            ],
+          },
+          {
+            id: `cs-${uid()}-2`,
+            eyebrow: '2025 · AI & Automazione',
+            title: 'Archivio intelligente e reportistica automatica con Google Workspace',
+            summary: 'Flusso operativo snello per eliminare il lavoro manuale ripetitivo nei report.',
+            ctaLabel: 'Approfondisci',
+            imageUrl: '',
+            imageCaption: '',
+            metadata: [
+              { id: `m-${uid()}-5`, label: 'Cliente', value: 'Cooperativa & Formazione' },
+              { id: `m-${uid()}-6`, label: 'Anno', value: '2025' },
+              { id: `m-${uid()}-7`, label: 'Ambito', value: 'AI Pratica, Automazione' },
+              { id: `m-${uid()}-8`, label: 'Strumenti', value: 'Moduli Google, Fogli, Assistenti AI' },
+            ],
+            body: 'Un sistema su misura che raccoglie i dati dai moduli, li organizza automaticamente in archivio e genera bozze di report pronte per la revisione.',
+            richHtml:
+              '<p>Un sistema su misura che raccoglie i dati dai moduli, li organizza automaticamente in archivio e genera bozze di report pronte per la revisione.</p><ul><li>Zero inserimenti duplicati</li><li>Dati sempre aggiornati e tracciabili</li><li>Formazione rapida del personale in 2 ore</li></ul>',
+            buttons: [],
+          },
+        ],
+      };
+    case 'code':
+      return {
+        type: 'code',
+        title: 'Code.gs — Script di esempio',
+        language: 'apps-script',
+        theme: 'dark',
+        showLineNumbers: true,
+        showCopyButton: true,
+        maxHeight: 420,
+        caption: '',
+        width: '100%',
+        align: 'left',
+        code: `// Incolla qui il tuo codice (Apps Script, JS, Python, HTML, Prompt...)\nfunction registraRichiesta(dati) {\n  const foglio = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();\n  foglio.appendRow([Utilities.getUuid(), new Date(), dati.email]);\n  SpreadsheetApp.flush();\n}`,
+      };
     case 'heading':
       return {
         type: 'heading',
